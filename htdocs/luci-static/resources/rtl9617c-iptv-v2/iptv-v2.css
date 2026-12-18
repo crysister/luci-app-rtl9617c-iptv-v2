@@ -773,6 +773,17 @@ html[data-argon-mode] .rtliptv label > input[type="radio"] {
 	color: var(--ri-text);
 }
 .rtliptv table.ri-table tr:last-child td { border-bottom: 0; }
+.rtliptv .ri-channel-name {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.rtliptv .ri-channel-logo {
+	width: 40px;
+	height: 24px;
+	object-fit: contain;
+	flex: none;
+}
 .rtliptv .ri-mono { font-family: var(--ri-mono); font-variant-numeric: tabular-nums; }
 .rtliptv .ri-empty {
 	padding: 20px 14px;

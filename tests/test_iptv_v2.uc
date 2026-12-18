@@ -358,6 +358,19 @@ assert_eq('pm_ch1_proto', pm.channels[1].proto, 'udp');
 assert_eq('pm_skip_non_mcast', pm.skipped_non_mcast, 1);
 assert_eq('pm_dups', pm.duplicates_in_input, 1);
 
+let cctv_sample = '#EXTM3U\n' +
+	'#EXTINF:-1 tvg-id="1" tvg-name="CCTV1" tvg-logo="http://epg.51zmt.top:8000/tb1/CCTV/CCTV1.png" group-title="央视",CCTV1-HD\n' +
+	'http://192.168.99.1:7777/rtp/239.254.96.96:8550\n' +
+	'#EXTINF:-1 TVG-ID = "02" tvg-name="CCTV2" tvg-logo="http://epg.51zmt.top:8000/tb1/CCTV/CCTV2.png" group-title="央视,高清",CCTV2-HD,备用\n' +
+	'http://192.168.99.1:7777/rtp/239.69.1.102:10250\n';
+let cctv = iptv.parse_playlist_text(cctv_sample);
+assert_eq('cctv_count', cctv.parsed_count, 2);
+assert_eq('cctv_first_group', cctv.channels[0].category, '央视');
+assert_eq('cctv_first_ip', cctv.channels[0].group_ip, '239.254.96.96');
+assert_eq('cctv_second_id', cctv.channels[1].tvg_id, '02');
+assert_eq('cctv_second_title', cctv.channels[1].name, 'CCTV2-HD,备用');
+assert_eq('cctv_second_group', cctv.channels[1].category, '央视,高清');
+
 let txt_sample =
 	'央视,#genre#\n' +
 	'CCTV-1,https://unicast.example.com/1.m3u8#rtp://239.1.1.1:5140$电信组播\n' +
@@ -440,6 +453,22 @@ function make_channel_uci(initial) {
 		}
 	};
 }
+
+let cctv_uci = make_channel_uci();
+let cctv_import = iptv.import_channels(cctv_uci, { content: cctv_sample, finalize: false });
+assert_true('cctv_import_text', cctv_import.ok && cctv_import.added == 2);
+assert_eq('cctv_uci_id', cctv_uci.store.ch_1.tvg_id, '1');
+assert_eq('cctv_uci_group', cctv_uci.store.ch_1.category, '央视');
+assert_eq('cctv_uci_tvg_name', cctv_uci.store.ch_1.tvg_name, 'CCTV1');
+assert_eq('cctv_uci_logo', cctv_uci.store.ch_1.logo, 'http://epg.51zmt.top:8000/tb1/CCTV/CCTV1.png');
+let cctv_update = iptv.import_channels(cctv_uci, { channels: [cctv.channels[1]], mode: 'update', finalize: false });
+assert_true('cctv_import_list_update', cctv_update.ok && cctv_update.updated == 1);
+assert_eq('cctv_uci_updated_id', cctv_uci.store.ch_2.tvg_id, '02');
+let cctv_roundtrip = iptv.parse_playlist_text(iptv.generate_m3u([cctv_uci.store.ch_2], { mode: 'mcast' }));
+assert_eq('cctv_roundtrip_id', cctv_roundtrip.channels[0].tvg_id, '02');
+assert_eq('cctv_roundtrip_title', cctv_roundtrip.channels[0].name, 'CCTV2-HD,备用');
+assert_eq('cctv_roundtrip_group', cctv_roundtrip.channels[0].category, '央视,高清');
+assert_eq('cctv_roundtrip_logo', cctv_roundtrip.channels[0].logo, 'http://epg.51zmt.top:8000/tb1/CCTV/CCTV2.png');
 
 let cu = make_channel_uci({
 	ch_1: { '.name': 'ch_1', '.type': 'channel', name: 'Old-CCTV1', category: 'Old', proto: 'rtp', group_ip: '239.1.1.1', group_port: '5140' }

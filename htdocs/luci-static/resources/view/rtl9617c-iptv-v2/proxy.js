@@ -766,6 +766,24 @@ return view.extend({
 			};
 		}
 
+		function renderChannelName(ch) {
+			var logo = iptv.validHttpLogo(ch.logo);
+			var nameNodes = [];
+			if (logo) {
+				nameNodes.push(E('img', {
+					'class': 'ri-channel-logo', 'src': logo, 'alt': '',
+					'loading': 'lazy', 'referrerpolicy': 'no-referrer',
+					'error': function(ev) { ev.target.remove(); }
+				}));
+			}
+			nameNodes.push(E('strong', {}, ch.name));
+			var label = E('div', { 'class': 'ri-channel-name' }, nameNodes);
+			var epg = [];
+			if (ch.tvg_id) epg.push('tvg-id: ' + ch.tvg_id);
+			if (ch.tvg_name) epg.push('tvg-name: ' + ch.tvg_name);
+			return epg.length ? [ label, E('div', { 'class': 'ri-help' }, epg.join(' · ')) ] : [ label ];
+		}
+
 		function renderImportPreview() {
 			var pv = importState.preview;
 			if (!pv) {
@@ -794,7 +812,7 @@ return view.extend({
 			var sample = Array.isArray(pv.preview) ? pv.preview : [];
 			var rows = sample.length ? sample.map(function(ch) {
 				return E('tr', {}, [
-					E('td', {}, E('strong', {}, ch.name)),
+					E('td', {}, renderChannelName(ch)),
 					E('td', {}, ch.category || 'IPTV'),
 					E('td', { 'class': 'ri-mono' }, (ch.proto || 'rtp') + '://' + ch.group_ip + ':' + ch.group_port),
 					E('td', { 'class': 'ri-mono' }, ch.fcc || '-')
@@ -931,7 +949,7 @@ return view.extend({
 				if (cat && (ch.category || 'IPTV') !== cat)
 					return false;
 				if (q) {
-					var hay = ((ch.name || '') + ' ' + (ch.category || '') + ' ' + (ch.group_ip || '') + ':' + (ch.group_port || '') + ' ' + (ch.fcc || '')).toLowerCase();
+					var hay = [ ch.name, ch.tvg_id, ch.tvg_name, ch.category, ch.group_ip + ':' + ch.group_port, ch.fcc ].join(' ').toLowerCase();
 					if (hay.indexOf(q) < 0)
 						return false;
 				}
@@ -941,7 +959,7 @@ return view.extend({
 			var rows = filtered.length ? filtered.map(function(ch) {
 				var effFcc = ch.fcc || form.default_fcc;
 				var httpUrl = iptv.buildProxyUrl(lanIp(), form.port, ch.proto, ch.group_ip, ch.group_port, form.backend, form.r2h_token, effFcc);
-				var nameCell = [ E('strong', {}, ch.name) ];
+				var nameCell = renderChannelName(ch);
 				if (ch.fcc)
 					nameCell.push(E('div', { 'class': 'ri-help ri-mono' }, 'FCC: ' + ch.fcc));
 				return E('tr', {}, [
@@ -996,7 +1014,7 @@ return view.extend({
 			var isR2h = (form.backend === 'rtp2httpd');
 			var tokParam = form.r2h_token ? ((isMsd ? '?token=' : '?r2h-token=') + encodeURIComponent(form.r2h_token)) : '';
 
-			var catCounts = {};
+			var catCounts = Object.create(null);
 			var catOrder = [];
 			for (var i = 0; i < channels.length; i++) {
 				var cName = channels[i].category || 'IPTV';
@@ -1072,7 +1090,7 @@ return view.extend({
 						E('label', {}, _('Paste M3U / DIYP TXT / udpxy / Multicast List')),
 						E('textarea', {
 							'rows': '7',
-							'placeholder': '#EXTM3U\n#EXTINF:-1 group-title="CCTV",CCTV-1 4K\nrtp://239.45.3.209:5140?fcc=10.1.2.3:8027\n\nCCTV,#genre#\nCCTV-5,http://192.168.1.1:4022/rtp/239.45.3.210:5140',
+							'placeholder': '#EXTM3U\n#EXTINF:-1 tvg-id="1" tvg-name="CCTV1" tvg-logo="https://example.com/cctv1.png" group-title="央视",CCTV-1 4K\nrtp://239.45.3.209:5140?fcc=10.1.2.3:8027\n\nCCTV,#genre#\nCCTV-5,http://192.168.1.1:4022/rtp/239.45.3.210:5140',
 							'input': function(ev) { importState.text = ev.target.value; }
 						}, importState.text),
 						E('span', { 'class': 'ri-help' }, _('Auto-extracts multicast groups from rtp://, udp://@, igmp://, udpxy/msd/rtp2httpd HTTP links, and per-channel ?fcc= servers. Non-multicast links are safely skipped.'))
