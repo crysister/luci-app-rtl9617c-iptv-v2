@@ -1416,7 +1416,7 @@ return view.extend({
 		return E('div', { 'class': 'rtliptv' }, [
 			E('div', { 'class': 'ri-header' }, [
 				E('div', {}, [
-					E('div', { 'class': 'ri-eyebrow' }, 'RTL9617C · IPTV v2 · Scheme A'),
+					E('div', { 'class': 'ri-eyebrow' }, ((state && state.soc) || 'RTL9617C') + ' · IPTV v2 · Scheme A'),
 					E('h2', {}, _('HTTP/TCP Unicast Proxy & Channels')),
 					E('p', { 'class': 'ri-subtitle' }, _('Full-featured HTTP unicast delivery for Wi-Fi, Smart TVs, phones, and browsers using built-in rtl9617c-iptv-msd (FCC + RTSP) or rtp2httpd / msd_lite / udpxy.'))
 				])

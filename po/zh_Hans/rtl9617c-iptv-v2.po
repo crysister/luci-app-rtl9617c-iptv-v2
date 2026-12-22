@@ -70,8 +70,8 @@ msgstr "总输出码率"
 msgid "All LAN ports remain in br-lan; no IPTV bridge, proxy, or PE M2U rules active."
 msgstr "所有 LAN 口均保留在 br-lan 中；未启用 IPTV 网桥、代理或 PE M2U 硬件规则。"
 
-msgid "All settings remain synchronized with RTL9617C hardware multicast (mcast_hw) and IPTV v1."
-msgstr "所有设置均自动同步 RTL9617C 硬件组播引擎（mcast_hw）与 IPTV v1 配置状态。"
+msgid "All settings remain synchronized with %s hardware multicast (mcast_hw) and IPTV v1."
+msgstr "所有设置均自动同步 %s 硬件组播引擎（mcast_hw）与 IPTV v1 配置状态。"
 
 msgid "All-in-One L3 Fusion"
 msgstr "全功能三层融合（推荐）"
@@ -880,8 +880,8 @@ msgstr "快捷选择已保存频道"
 msgid "Quick-Fill LAN Receiver"
 msgstr "快捷选择局域网接收设备"
 
-msgid "RTL9617C ASIC Hardware Multicast (mcast_hw=1)"
-msgstr "RTL9617C ASIC 硬件组播加速（mcast_hw=1）"
+msgid "%s ASIC Hardware Multicast (mcast_hw=1)"
+msgstr "%s ASIC 硬件组播加速（mcast_hw=1）"
 
 msgid "RTP Strip ON (MPEG-TS)"
 msgstr "已开启 RTP 剥头（纯 MPEG-TS）"
@@ -901,8 +901,8 @@ msgstr "原始十六进制载荷 (0x3c)"
 msgid "Raw RTP/UDP"
 msgstr "原始 RTP/UDP"
 
-msgid "Real-time hardware multicast replication groups offloaded by RTL9617C L3FE / L2FE silicon."
-msgstr "由 RTL9617C L3FE / L2FE 芯片硬件卸载的实时组播复制流表。"
+msgid "Real-time hardware multicast replication groups offloaded by %s L3FE / L2FE silicon."
+msgstr "由 %s L3FE / L2FE 芯片硬件卸载的实时组播复制流表。"
 
 msgid "Real-time view of active multicast/FCC channel hubs, bitrate, and connected LAN viewers served by rtl9617c-iptv-msd."
 msgstr "实时展示 rtl9617c-iptv-msd 当前服务的活跃组播/FCC 频道、码率以及局域网在线观众。"

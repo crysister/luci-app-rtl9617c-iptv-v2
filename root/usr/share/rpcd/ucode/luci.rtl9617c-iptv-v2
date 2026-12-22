@@ -2,9 +2,35 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 
-import { access } from 'fs';
+import { access, readfile } from 'fs';
 import { cursor } from 'uci';
 import * as iptv from 'rtl9617c.iptv_v2';
+
+let _soc_name_cache = null;
+
+function detect_soc_name() {
+	if (_soc_name_cache != null)
+		return _soc_name_cache;
+	let m = trim(readfile('/sys/devices/soc0/machine') || '');
+	if (m != '' && m != 'unknown') {
+		_soc_name_cache = m;
+		return _soc_name_cache;
+	}
+	let compat = readfile('/proc/device-tree/compatible') || '';
+	if (index(compat, 'rtl9615c') >= 0)
+		_soc_name_cache = 'RTL9615C';
+	else if (index(compat, 'rtl9607dm') >= 0)
+		_soc_name_cache = 'RTL9607DM';
+	else if (index(compat, 'rtl9607ds') >= 0)
+		_soc_name_cache = 'RTL9607DS';
+	else if (index(compat, 'rtl9607dq') >= 0)
+		_soc_name_cache = 'RTL9607DQ';
+	else if (index(compat, 'rtl9619') >= 0)
+		_soc_name_cache = 'RTL9619';
+	else
+		_soc_name_cache = 'RTL9617C';
+	return _soc_name_cache;
+}
 
 function spawn_bg(cmd) {
 	system(['/bin/sh', '-c', '( ' + cmd + ' ) </dev/null >/dev/null 2>&1 &']);
@@ -56,7 +82,10 @@ return {
 		status: {
 			call: function() {
 				let u = cursor();
-				return iptv.get_status(u);
+				let st = iptv.get_status(u);
+				if (type(st) == 'object')
+					st.soc = detect_soc_name();
+				return st;
 			}
 		},
 		get_neighbors: {

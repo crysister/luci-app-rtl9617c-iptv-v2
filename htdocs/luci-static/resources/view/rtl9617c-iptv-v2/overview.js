@@ -445,7 +445,7 @@ return view.extend({
 			E('div', { 'class': 'ri-card-head' }, [
 				E('div', {}, [
 					E('h3', { 'class': 'ri-card-title' }, _('Live ASIC Multicast Telemetry (L3FE MCE & L2 MDB)')),
-					E('p', { 'class': 'ri-card-desc' }, _('Real-time hardware multicast replication groups offloaded by RTL9617C L3FE / L2FE silicon.'))
+					E('p', { 'class': 'ri-card-desc' }, _('Real-time hardware multicast replication groups offloaded by %s L3FE / L2FE silicon.').format((st && st.soc) || 'ASIC'))
 				]),
 				E('span', { 'class': 'ri-pill ' + (hw.mce_ready ? 'is-good' : 'is-warn') },
 					'MCE err=' + (hw.mce_err || '0x00000000') + ' · drop=' + (hw.mce_zero_drop || 0))
@@ -618,7 +618,7 @@ return view.extend({
 							'checked': form.mcast_hw ? 'checked' : null,
 							'change': function(ev) { form.mcast_hw = ev.target.checked; }
 						}),
-						E('span', {}, _('RTL9617C ASIC Hardware Multicast (mcast_hw=1)'))
+						E('span', {}, _('%s ASIC Hardware Multicast (mcast_hw=1)').format((state && state.soc) || 'ASIC'))
 					]),
 					E('label', { 'class': 'ri-check-label' }, [
 						E('input', {
@@ -1123,7 +1123,7 @@ return view.extend({
 					presetBar
 				].concat(fields).concat([
 					E('div', { 'class': 'ri-footer' }, [
-						E('span', { 'class': 'ri-help' }, _('All settings remain synchronized with RTL9617C hardware multicast (mcast_hw) and IPTV v1.')),
+						E('span', { 'class': 'ri-help' }, _('All settings remain synchronized with %s hardware multicast (mcast_hw) and IPTV v1.').format((state && state.soc) || 'ASIC')),
 						E('div', { 'class': 'ri-actions' }, [ applyBtn ])
 					])
 				]))
@@ -1143,7 +1143,7 @@ return view.extend({
 		return E('div', { 'class': 'rtliptv' }, [
 			E('div', { 'class': 'ri-header' }, [
 				E('div', {}, [
-					E('div', { 'class': 'ri-eyebrow' }, 'RTL9617C · IPTV v2 Fusion'),
+					E('div', { 'class': 'ri-eyebrow' }, ((state && state.soc) || 'RTL9617C') + ' · IPTV v2 Fusion'),
 					E('h2', {}, _('IPTV v2 Hardware Fusion Cockpit')),
 					E('p', { 'class': 'ri-subtitle' }, _('Unites Telecom/Unicom Option 60/121 auth & isolated routing, L2/L3 ASIC hardware multicast, built-in MSD/FCC HTTP unicast proxy, and Taroko PE 0% ARM CPU hardware M2U.'))
 				]),

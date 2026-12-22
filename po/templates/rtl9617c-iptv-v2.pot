@@ -65,7 +65,7 @@ msgstr ""
 msgid "All LAN ports remain in br-lan; no IPTV bridge, proxy, or PE M2U rules active."
 msgstr ""
 
-msgid "All settings remain synchronized with RTL9617C hardware multicast (mcast_hw) and IPTV v1."
+msgid "All settings remain synchronized with %s hardware multicast (mcast_hw) and IPTV v1."
 msgstr ""
 
 msgid "All-in-One L3 Fusion"
@@ -875,7 +875,7 @@ msgstr ""
 msgid "Quick-Fill LAN Receiver"
 msgstr ""
 
-msgid "RTL9617C ASIC Hardware Multicast (mcast_hw=1)"
+msgid "%s ASIC Hardware Multicast (mcast_hw=1)"
 msgstr ""
 
 msgid "RTP Strip ON (MPEG-TS)"
@@ -896,7 +896,7 @@ msgstr ""
 msgid "Raw RTP/UDP"
 msgstr ""
 
-msgid "Real-time hardware multicast replication groups offloaded by RTL9617C L3FE / L2FE silicon."
+msgid "Real-time hardware multicast replication groups offloaded by %s L3FE / L2FE silicon."
 msgstr ""
 
 msgid "Real-time view of active multicast/FCC channel hubs, bitrate, and connected LAN viewers served by rtl9617c-iptv-msd."

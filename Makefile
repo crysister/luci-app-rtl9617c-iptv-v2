@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=luci-app-rtl9617c-iptv-v2
 PKG_VERSION:=2.2.0
-PKG_RELEASE:=5
+PKG_RELEASE:=6
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_BUILD_DEPENDS:=luci-base/host
 PKG_CONFIG_DEPENDS:= \
@@ -16,7 +16,7 @@ include $(INCLUDE_DIR)/package.mk
 define Package/rtl9617c-iptv-m2u-joiner
   SECTION:=net
   CATEGORY:=Network
-  TITLE:=RTL9617C IPTV PE 0-CPU M2U IGMP membership keeper
+  TITLE:=Realtek Taurus (RTL9617C/9615C/9607DM) IPTV PE 0-CPU M2U IGMP membership keeper
   DEPENDS:=@TARGET_rtl9617c
 endef
 
@@ -30,7 +30,7 @@ endef
 define Package/rtl9617c-iptv-msd
   SECTION:=net
   CATEGORY:=Network
-  TITLE:=RTL9617C ultra-lightweight Multicast/FCC/RTSP to HTTP Unicast Hub
+  TITLE:=Realtek Taurus (RTL9617C/9615C/9607DM) Multicast/FCC/RTSP to HTTP Unicast Hub
   DEPENDS:=@TARGET_rtl9617c
 endef
 
@@ -45,7 +45,7 @@ define Package/luci-app-rtl9617c-iptv-v2
   SECTION:=luci
   CATEGORY:=LuCI
   SUBMENU:=3. Applications
-  TITLE:=RTL9617C IPTV v2 Fusion (Opt60/121 + MSD/FCC + rtp2httpd + PE 0-CPU M2U)
+  TITLE:=Realtek Taurus (RTL9617C/9615C/9607DM) IPTV v2 Fusion (Opt60/121 + MSD/FCC + rtp2httpd + PE M2U)
   PKGARCH:=all
   DEPENDS:=@TARGET_rtl9617c \
     +luci-base +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus \
@@ -92,11 +92,11 @@ define Package/luci-app-rtl9617c-iptv-v2/config
 endef
 
 define Package/luci-app-rtl9617c-iptv-v2/description
-  Next-generation RTL9617C IPTV v2 LuCI cockpit uniting all IPTV v1 L2/L3
-  hardware multicast topologies with Telecom/Unicom DHCP Option 60/61/121
-  auth & isolated routing, built-in lightweight rtl9617c-iptv-msd (FCC fast
-  channel switching + RTSP + ring-buffer precache), rtp2httpd, and Taroko
-  PE0/PE1 0% ARM CPU hardware 1-to-N UDP/RTP M2U offload.
+  Next-generation Realtek Taurus (RTL9617C/9615C/9607DM) IPTV v2 LuCI cockpit
+  uniting all IPTV v1 L2/L3 hardware multicast topologies with Telecom/Unicom
+  DHCP Option 60/61/121 auth & isolated routing, built-in lightweight
+  rtl9617c-iptv-msd (FCC fast channel switching + RTSP + ring-buffer precache),
+  rtp2httpd, and Taroko PE0/PE1 0% ARM CPU hardware 1-to-N UDP/RTP M2U offload.
 endef
 
 define Package/luci-app-rtl9617c-iptv-v2/conffiles

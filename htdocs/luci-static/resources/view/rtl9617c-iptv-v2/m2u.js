@@ -536,7 +536,7 @@ return view.extend({
 		return E('div', { 'class': 'rtliptv' }, [
 			E('div', { 'class': 'ri-header' }, [
 				E('div', {}, [
-					E('div', { 'class': 'ri-eyebrow' }, 'RTL9617C · IPTV v2 · Scheme B'),
+					E('div', { 'class': 'ri-eyebrow' }, ((state && state.soc) || 'RTL9617C') + ' · IPTV v2 · Scheme B'),
 					E('h2', {}, _('Taroko PE 0% CPU Hardware M2U')),
 					E('p', { 'class': 'ri-subtitle' }, _('True 0% ARM CPU multicast-to-unicast offload: L3FE CLS TCAM -> L3QM Direct-RX -> 800 MHz Taroko PE0/PE1 1-to-N rewrite -> DMA LSO wire TX.'))
 				])
