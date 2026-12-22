@@ -17,7 +17,7 @@ define Package/rtl9617c-iptv-m2u-joiner
   SECTION:=net
   CATEGORY:=Network
   TITLE:=Realtek Taurus (RTL9617C/9615C/9607DM) IPTV PE 0-CPU M2U IGMP membership keeper
-  DEPENDS:=@TARGET_rtl9617c
+  DEPENDS:=@(TARGET_taurus||TARGET_rtl9617c)
 endef
 
 define Package/rtl9617c-iptv-m2u-joiner/description
@@ -31,7 +31,7 @@ define Package/rtl9617c-iptv-msd
   SECTION:=net
   CATEGORY:=Network
   TITLE:=Realtek Taurus (RTL9617C/9615C/9607DM) Multicast/FCC/RTSP to HTTP Unicast Hub
-  DEPENDS:=@TARGET_rtl9617c
+  DEPENDS:=@(TARGET_taurus||TARGET_rtl9617c)
 endef
 
 define Package/rtl9617c-iptv-msd/description
@@ -47,7 +47,7 @@ define Package/luci-app-rtl9617c-iptv-v2
   SUBMENU:=3. Applications
   TITLE:=Realtek Taurus (RTL9617C/9615C/9607DM) IPTV v2 Fusion (Opt60/121 + MSD/FCC + rtp2httpd + PE M2U)
   PKGARCH:=all
-  DEPENDS:=@TARGET_rtl9617c \
+  DEPENDS:=@(TARGET_taurus||TARGET_rtl9617c) \
     +luci-base +rpcd-mod-ucode +ucode-mod-fs +ucode-mod-uci +ucode-mod-ubus \
     +rtl9617c-iptv-m2u-joiner +rtl9617c-iptv-msd \
     +PACKAGE_luci-app-rtl9617c-iptv-v2_WITH_RTP2HTTPD:rtp2httpd \
