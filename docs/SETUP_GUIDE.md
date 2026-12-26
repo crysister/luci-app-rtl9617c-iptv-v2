@@ -128,7 +128,7 @@ flowchart TD
 1. **前置条件检查**（进入 **IPTV v2 融合 → PE 零 CPU 硬件 M2U** 查看状态卡片）：
    - 上行必须处于 **`l3_fusion`** 模式；
    - 已安装并加载 **`rtl9617c-pe-offload >= v3.2.0`**（暴露 `/sys/kernel/rtl9617c_pe/peX/m2u_rule`）；
-   - **不可与 Wi-Fi WFO (`pe-radio.bin`) 冲突**：若开启了双核 Wi-Fi 硬件卸载（PE0/PE1 均被 `rtl9617c-pe-radio` 占用），M2U 无法同时启用。
+   - **不可与 Wi-Fi WFO (`pe-radio-{rx,tx}.bin`) 冲突**：若开启了双核 Wi-Fi 硬件卸载（PE0/PE1 均被 `rtl9617c-pe-radio` 占用），M2U 无法同时启用。
 2. **启用步骤**：
    - 选择空闲 PE 核（默认 `PE1`），勾选 **自动下发 L3FE CLS 分类规则 (`auto_cls`)** 与 **自动运行 IGMP 成员保活守护 (`auto_joiner`)**。
    - 添加需要硬件直通的频道组播地址、端口及目标终端 IP/MAC 映射规则，保存并应用即可在页面看到 PE 硬件包计数与字节计数实时增长。

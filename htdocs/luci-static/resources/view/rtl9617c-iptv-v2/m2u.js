@@ -61,7 +61,7 @@ return view.extend({
 				banners.push(E('div', { 'class': 'ri-banner is-warn' }, [
 					E('div', { 'class': 'ri-banner-body' }, [
 						E('div', { 'class': 'ri-banner-title' }, _('PE0/PE1 Currently Owned by Wireless WFO')),
-						E('div', {}, _('This wireless ONT runs pe-radio.bin on PE0/PE1 to accelerate Wi-Fi 6/7. PE 0-CPU M2U is available on wired ONTs (e.g. PT1500) or after switching PE mode to Wired Offload in the PE Dashboard.'))
+						E('div', {}, _('This wireless ONT runs pe-radio-{rx,tx}.bin on PE0/PE1 to accelerate Wi-Fi 6/7. PE 0-CPU M2U is available on wired ONTs (e.g. PT1500) or after switching PE mode to Wired Offload in the PE Dashboard.'))
 					])
 				]));
 			} else if (!pe.driver_loaded) {

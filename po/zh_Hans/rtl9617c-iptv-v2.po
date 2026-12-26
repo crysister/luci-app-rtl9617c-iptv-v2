@@ -1087,8 +1087,8 @@ msgstr "模板明文拼接"
 msgid "Terminate IPTV at L3 with Telecom/Unicom Option 60/121 auth & isolated routing, L3 ASIC Multicast, built-in MSD/FCC HTTP Proxy, and PE 0-CPU M2U."
 msgstr "在光猫三层终结 IPTV，完整支持电信/联通 Option 60/121 鉴权与隔离路由、L3 硬件组播、内置 MSD/FCC 秒切台 HTTP 代理以及 PE 0-CPU 硬件单播。"
 
-msgid "This wireless ONT runs pe-radio.bin on PE0/PE1 to accelerate Wi-Fi 6/7. PE 0-CPU M2U is available on wired ONTs (e.g. PT1500) or after switching PE mode to Wired Offload in the PE Dashboard."
-msgstr "当前无线光猫在 PE0/PE1 上运行 pe-radio.bin 加速 Wi-Fi 6/7。PE 零 CPU 硬件 M2U 可在有线光猫（如 PT1500）上直接使用，或在 PE 控制台切换为有线卸载模式后启用。"
+msgid "This wireless ONT runs pe-radio-{rx,tx}.bin on PE0/PE1 to accelerate Wi-Fi 6/7. PE 0-CPU M2U is available on wired ONTs (e.g. PT1500) or after switching PE mode to Wired Offload in the PE Dashboard."
+msgstr "当前无线光猫在 PE0/PE1 上运行 pe-radio-{rx,tx}.bin 加速 Wi-Fi 6/7。PE 零 CPU 硬件 M2U 可在有线光猫（如 PT1500）上直接使用，或在 PE 控制台切换为有线卸载模式后启用。"
 
 msgid "Topology & Uplink Wizard"
 msgstr "拓扑与上行配置向导"

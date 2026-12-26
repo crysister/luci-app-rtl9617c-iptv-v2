@@ -1828,7 +1828,7 @@ export function apply_pe_m2u_runtime(u) {
 		return { ok: true, active: false, rules_programmed: 0, cls_programmed: 0, join_groups: [], warnings: warnings };
 	}
 	if (pe.wfo_managed) {
-		push(warnings, 'PE0/PE1 are currently owned by Wi-Fi WFO (pe-radio.bin); PE 0-CPU M2U cannot run simultaneously.');
+		push(warnings, 'PE0/PE1 are currently owned by Wi-Fi WFO (pe-radio-{rx,tx}.bin); PE 0-CPU M2U cannot run simultaneously.');
 		return { ok: true, active: false, rules_programmed: 0, cls_programmed: 0, join_groups: [], warnings: warnings };
 	}
 
