@@ -114,8 +114,9 @@ flowchart TD
   1. **上传本地文件**：支持 `.m3u` / `.m3u8` / DIYP·TVBox `.txt` / `.csv`（自动识别 UTF-8 与 Windows GBK/GB18030 防中文乱码）；
   2. **粘贴节目单文本**：直接粘贴 GitHub 或抓包节目单；
   3. **远程 URL 拉取**：填写 `http://` 或 `https://` 节目单地址由路由器直连拉取（15 秒超时，上限 1 MiB）。
-- **智能解析兼容**：支持 `#EXTINF`（自动保留 `group-title`、`tvg-name`、`tvg-logo`）与 `#EXTGRP`、DIYP `分组,#genre#` 与 `#` 多源自动挑组播、以及已带他人路由器 IP 的 `udpxy`/`msd`/`rtp2httpd` HTTP 代理地址（自动剥离还原为本机组播地址并保留单频道 `?fcc=` 或 `/fcc/`）；非组播互联网单播源会被安全跳过并在预览面板统计。
-- **三种合并策略**：**合并去重**（跳过已存在组播）、**合并更新**（覆盖同组播地址的名称/分组/FCC/台标）或 **清空替换**；前端自动按 20 KiB 分片提交，避免触发 OpenWrt `uhttpd` 64 KiB POST 上限。
+- **M3U 扩展信息**：保留 `#EXTINF` 中的 `tvg-id`、`tvg-name`、`tvg-logo`（HTTP/HTTPS）和 `group-title`，预览与已保存频道会显示台标、EPG 信息和分组，M3U 导出及本机生成的 M3U 订阅也会保留这些字段。若没有 `group-title`，使用 `#EXTGRP` 或导入时指定的默认分组。
+- **节目源兼容**：支持 DIYP `分组,#genre#`、`#` 多源自动挑组播、以及已带他人路由器 IP 的 `udpxy`/`msd`/`rtp2httpd` HTTP 代理地址（还原为组播地址并保留单频道 `?fcc=` 或 `/fcc/`）；非组播互联网单播源会被跳过并在预览面板统计。
+- **三种合并策略**：**合并去重**（跳过已存在组播）、**合并更新**（覆盖匹配频道的名称、分组、FCC、台标和 EPG 字段）或 **清空替换**。给已导入的频道补齐扩展字段时，请重新导入原始 M3U 并选择 **合并更新**；前端自动按 20 KiB 分片提交，避免触发 OpenWrt `uhttpd` 64 KiB POST 上限。
 - **局域网订阅与一键导出**：导入后即可在电视/手机播放器直接订阅 `http://<路由IP>:<端口>/playlist.m3u` 或 `/playlist.txt`（`rtl9617c-iptv-msd` 实时提供无需重启；`rtp2httpd` 未手动填外部 M3U 时也会自动关联已导入频道），亦可一键导出 HTTP `.m3u`、DIYP `.txt` 或原始组播 `.m3u`，并同步供 **PE 零 CPU M2U** 页面下拉选用。
 
 ---

@@ -64,7 +64,7 @@ return view.extend({
 			group_port: '5140',
 			fcc_srv: form.default_fcc || ''
 		};
-		var newCh = { name: '', category: 'IPTV', proto: 'rtp', group_ip: '', group_port: '', fcc: '' };
+		var newCh = { name: '', category: 'IPTV', proto: 'rtp', group_ip: '', group_port: '', fcc: '', tvg_id: '', tvg_name: '', logo: '' };
 		var importOpen = false;
 		var importTab = 'file';
 		var importState = {
@@ -766,6 +766,31 @@ return view.extend({
 			};
 		}
 
+		function renderChannelName(ch) {
+			return [ E('div', { 'class': 'ri-channel-name' }, [ E('strong', {}, ch.name) ]) ];
+		}
+
+		/* EPG 列：tvg-id / tvg-name；Logo 列：台标图片 */
+		function renderEpgCell(ch) {
+			if (!ch.tvg_id && !ch.tvg_name)
+				return E('span', { 'class': 'ri-help' }, '-');
+			return E('div', { 'class': 'ri-epg-cell' }, [
+				ch.tvg_id ? E('div', { 'class': 'ri-mono' }, ch.tvg_id) : null,
+				ch.tvg_name ? E('div', { 'class': 'ri-help' }, ch.tvg_name) : null
+			]);
+		}
+
+		function renderLogoCell(ch) {
+			var logo = iptv.validHttpLogo(ch.logo);
+			if (!logo)
+				return E('span', { 'class': 'ri-help' }, '-');
+			return E('img', {
+				'class': 'ri-channel-logo', 'src': logo, 'alt': '',
+				'loading': 'lazy', 'referrerpolicy': 'no-referrer',
+				'error': function(ev) { ev.target.replaceWith(E('span', { 'class': 'ri-help' }, '-')); }
+			});
+		}
+
 		function renderImportPreview() {
 			var pv = importState.preview;
 			if (!pv) {
@@ -794,12 +819,14 @@ return view.extend({
 			var sample = Array.isArray(pv.preview) ? pv.preview : [];
 			var rows = sample.length ? sample.map(function(ch) {
 				return E('tr', {}, [
-					E('td', {}, E('strong', {}, ch.name)),
+					E('td', {}, renderChannelName(ch)),
+					E('td', {}, renderEpgCell(ch)),
+					E('td', {}, renderLogoCell(ch)),
 					E('td', {}, ch.category || 'IPTV'),
 					E('td', { 'class': 'ri-mono' }, (ch.proto || 'rtp') + '://' + ch.group_ip + ':' + ch.group_port),
 					E('td', { 'class': 'ri-mono' }, ch.fcc || '-')
 				]);
-			}) : [ E('tr', {}, [ E('td', { 'colspan': '4', 'class': 'ri-empty' }, _('No valid IPv4 multicast channels (224.0.0.0/4) found in the playlist.')) ]) ];
+			}) : [ E('tr', {}, [ E('td', { 'colspan': '6', 'class': 'ri-empty' }, _('No valid IPv4 multicast channels (224.0.0.0/4) found in the playlist.')) ]) ];
 
 			var nodes = [
 				E('div', { 'class': 'ri-stat-row' }, pills),
@@ -808,6 +835,8 @@ return view.extend({
 						E('thead', {}, [
 							E('tr', {}, [
 								E('th', {}, _('Name')),
+								E('th', {}, _('EPG')),
+								E('th', {}, _('Logo')),
 								E('th', {}, _('Category')),
 								E('th', {}, _('Source Multicast')),
 								E('th', {}, _('Channel FCC'))
@@ -931,7 +960,7 @@ return view.extend({
 				if (cat && (ch.category || 'IPTV') !== cat)
 					return false;
 				if (q) {
-					var hay = ((ch.name || '') + ' ' + (ch.category || '') + ' ' + (ch.group_ip || '') + ':' + (ch.group_port || '') + ' ' + (ch.fcc || '')).toLowerCase();
+					var hay = [ ch.name, ch.tvg_id, ch.tvg_name, ch.category, ch.group_ip + ':' + ch.group_port, ch.fcc ].join(' ').toLowerCase();
 					if (hay.indexOf(q) < 0)
 						return false;
 				}
@@ -941,13 +970,16 @@ return view.extend({
 			var rows = filtered.length ? filtered.map(function(ch) {
 				var effFcc = ch.fcc || form.default_fcc;
 				var httpUrl = iptv.buildProxyUrl(lanIp(), form.port, ch.proto, ch.group_ip, ch.group_port, form.backend, form.r2h_token, effFcc);
-				var nameCell = [ E('strong', {}, ch.name) ];
+				var nameCell = renderChannelName(ch);
+				/* 全部分类视图（含仅 1 个分组、tabs 隐藏时）在名称副行显示所属分组 */
+				if (!cat)
+					nameCell.push(E('div', { 'class': 'ri-help' }, ch.category || 'IPTV'));
 				if (ch.fcc)
 					nameCell.push(E('div', { 'class': 'ri-help ri-mono' }, 'FCC: ' + ch.fcc));
 				return E('tr', {}, [
 					E('td', {}, nameCell),
-					E('td', {}, ch.category || 'IPTV'),
-					E('td', { 'class': 'ri-mono' }, (ch.proto || 'rtp') + '://' + ch.group_ip + ':' + ch.group_port),
+					E('td', {}, renderEpgCell(ch)),
+					E('td', {}, renderLogoCell(ch)),
 					E('td', { 'class': 'ri-mono' }, httpUrl),
 					E('td', {}, E('div', { 'class': 'ri-actions' }, [
 						E('button', {
@@ -976,8 +1008,8 @@ return view.extend({
 						E('thead', {}, [
 							E('tr', {}, [
 								E('th', {}, _('Name')),
-								E('th', {}, _('Category')),
-								E('th', {}, _('Source Multicast')),
+								E('th', {}, _('EPG')),
+								E('th', {}, _('Logo')),
 								E('th', {}, _('HTTP Unicast URL')),
 								E('th', {}, _('Actions'))
 							])
@@ -996,7 +1028,7 @@ return view.extend({
 			var isR2h = (form.backend === 'rtp2httpd');
 			var tokParam = form.r2h_token ? ((isMsd ? '?token=' : '?r2h-token=') + encodeURIComponent(form.r2h_token)) : '';
 
-			var catCounts = {};
+			var catCounts = Object.create(null);
 			var catOrder = [];
 			for (var i = 0; i < channels.length; i++) {
 				var cName = channels[i].category || 'IPTV';
@@ -1072,7 +1104,7 @@ return view.extend({
 						E('label', {}, _('Paste M3U / DIYP TXT / udpxy / Multicast List')),
 						E('textarea', {
 							'rows': '7',
-							'placeholder': '#EXTM3U\n#EXTINF:-1 group-title="CCTV",CCTV-1 4K\nrtp://239.45.3.209:5140?fcc=10.1.2.3:8027\n\nCCTV,#genre#\nCCTV-5,http://192.168.1.1:4022/rtp/239.45.3.210:5140',
+							'placeholder': '#EXTM3U\n#EXTINF:-1 tvg-id="1" tvg-name="CCTV1" tvg-logo="https://example.com/cctv1.png" group-title="央视",CCTV-1 4K\nrtp://239.45.3.209:5140?fcc=10.1.2.3:8027\n\nCCTV,#genre#\nCCTV-5,http://192.168.1.1:4022/rtp/239.45.3.210:5140',
 							'input': function(ev) { importState.text = ev.target.value; }
 						}, importState.text),
 						E('span', { 'class': 'ri-help' }, _('Auto-extracts multicast groups from rtp://, udp://@, igmp://, udpxy/msd/rtp2httpd HTTP links, and per-channel ?fcc= servers. Non-multicast links are safely skipped.'))
@@ -1253,6 +1285,33 @@ return view.extend({
 						'placeholder': '10.1.2.3:8027',
 						'input': function(ev) { newCh.fcc = ev.target.value; }
 					})
+				]),
+				E('div', { 'class': 'ri-field' }, [
+					E('label', {}, _('EPG ID (Optional)')),
+					E('input', {
+						'type': 'text',
+						'value': newCh.tvg_id,
+						'placeholder': '28',
+						'input': function(ev) { newCh.tvg_id = ev.target.value; }
+					})
+				]),
+				E('div', { 'class': 'ri-field' }, [
+					E('label', {}, _('EPG Name (Optional)')),
+					E('input', {
+						'type': 'text',
+						'value': newCh.tvg_name,
+						'placeholder': '浙江卫视4K',
+						'input': function(ev) { newCh.tvg_name = ev.target.value; }
+					})
+				]),
+				E('div', { 'class': 'ri-field' }, [
+					E('label', {}, _('Channel Logo URL (Optional)')),
+					E('input', {
+						'type': 'text',
+						'value': newCh.logo,
+						'placeholder': 'http://epg.51zmt.top:8000/tb1/ws/zhejiang.png',
+						'input': function(ev) { newCh.logo = ev.target.value; }
+					})
 				])
 			]));
 
@@ -1263,7 +1322,7 @@ return view.extend({
 					'click': function() {
 						iptv.callSaveChannel(newCh).then(function(res) {
 							if (res && res.ok) {
-								newCh = { name: '', category: newCh.category || 'IPTV', proto: newCh.proto, group_ip: '', group_port: '', fcc: '' };
+								newCh = { name: '', category: newCh.category || 'IPTV', proto: newCh.proto, group_ip: '', group_port: '', fcc: '', tvg_id: '', tvg_name: '', logo: '' };
 								ui.addNotification(null, E('p', _('Channel added.')), 'info');
 								return iptv.callStatus().then(function(st) { state = st; renderChannels(); });
 							} else {
@@ -1278,14 +1337,6 @@ return view.extend({
 
 			/* Filter & bulk-delete toolbar when channels exist */
 			if (channels.length > 0) {
-				var catOpts = [
-					E('option', { 'value': '', 'selected': chFilter.category === '' ? 'selected' : null },
-						_('All Categories') + ' (' + channels.length + ')')
-				];
-				catOrder.forEach(function(cn) {
-					catOpts.push(E('option', { 'value': cn, 'selected': chFilter.category === cn ? 'selected' : null },
-						cn + ' (' + catCounts[cn] + ')'));
-				});
 				var bulkBtns = [];
 				if (chFilter.category) {
 					bulkBtns.push(E('button', {
@@ -1324,9 +1375,6 @@ return view.extend({
 
 				bodyNodes.push(E('div', { 'class': 'ri-toolbar' }, [
 					E('div', { 'class': 'ri-toolbar-left' }, [
-						E('select', {
-							'change': function(ev) { chFilter.category = ev.target.value; renderChannels(); }
-						}, catOpts),
 						E('input', {
 							'type': 'text',
 							'value': chFilter.query,
@@ -1336,6 +1384,27 @@ return view.extend({
 					]),
 					E('div', { 'class': 'ri-actions' }, bulkBtns)
 				]));
+
+				/* 横向分组 tabs：多于 1 个分组才显示，紧跟在搜索框下方；单行可横向滚动避免多分组换行错位 */
+				if (catOrder.length > 1) {
+					var tabNodes = [
+						E('li', { 'class': chFilter.category === '' ? 'active' : null }, [
+							E('a', {
+								'href': '#',
+								'click': function(ev) { ev.preventDefault(); chFilter.category = ''; renderChannels(); }
+							}, _('All Categories') + ' (' + channels.length + ')')
+						])
+					];
+					catOrder.forEach(function(cn) {
+						tabNodes.push(E('li', { 'class': chFilter.category === cn ? 'active' : null }, [
+							E('a', {
+								'href': '#',
+								'click': function(ev) { ev.preventDefault(); chFilter.category = cn; renderChannels(); }
+							}, cn + ' (' + catCounts[cn] + ')')
+						]));
+					});
+					bodyNodes.push(E('ul', { 'class': 'tabs ri-category-tabs' }, tabNodes));
+				}
 			}
 
 			bodyNodes.push(chTableHost);

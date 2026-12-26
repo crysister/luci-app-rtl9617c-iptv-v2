@@ -75,6 +75,7 @@ jobs:
           for js in htdocs/luci-static/resources/view/rtl9617c-iptv-v2/*.js htdocs/luci-static/resources/rtl9617c-iptv-v2/*.js; do
             node --check "$js"
           done
+          node tests/test_playlist.cjs
           msgfmt -c -o /dev/null po/zh_Hans/rtl9617c-iptv-v2.po
           python3 - <<'PY'
           import glob, json, os, re

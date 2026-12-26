@@ -167,6 +167,9 @@ msgstr ""
 msgid "Channel HTTP URL copied"
 msgstr ""
 
+msgid "Channel Logo URL (Optional)"
+msgstr ""
+
 msgid "Channel Name"
 msgstr ""
 
@@ -300,6 +303,15 @@ msgid "Drop Stalled / Slow Clients"
 msgstr ""
 
 msgid "Drops"
+msgstr ""
+
+msgid "EPG"
+msgstr ""
+
+msgid "EPG ID (Optional)"
+msgstr ""
+
+msgid "EPG Name (Optional)"
 msgstr ""
 
 msgid "Egress Hardware Port (LDPID)"
@@ -612,6 +624,9 @@ msgid "Live Data-Plane Architecture"
 msgstr ""
 
 msgid "Live MSD Stream Hub & FCC Fast-Zap Telemetry"
+msgstr ""
+
+msgid "Logo"
 msgstr ""
 
 msgid "M2U Online · 0% CPU"

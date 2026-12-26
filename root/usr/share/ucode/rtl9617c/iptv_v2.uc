@@ -213,7 +213,7 @@ export function valid_http_url(val, max_len) {
 	let cap = max_len || 512;
 	if (length(s) > cap)
 		return null;
-	if (!match(s, /^https?:\/\/[^\s"'<>`\\]+$/))
+	if (!match(s, /^https?:\/\/[^\s"'<>`\\]+$/i))
 		return null;
 	return s;
 }
@@ -809,8 +809,11 @@ export function generate_m3u(channels, opts) {
 		let proto = (ch.proto == 'udp') ? 'udp' : 'rtp';
 		let fcc = valid_ip_port(ch.fcc || '') || '';
 		let logo = valid_http_url(ch.logo || '', 256) || '';
+		let tvg_id = trim('' + (ch.tvg_id ?? ''));
 		let tvg_name = trim('' + (ch.tvg_name || ''));
 		let attrs = [];
+		if (tvg_id != '')
+			push(attrs, sprintf('tvg-id="%s"', replace(tvg_id, /["\r\n]/g, '')));
 		if (tvg_name != '')
 			push(attrs, sprintf('tvg-name="%s"', replace(tvg_name, /["\r\n]/g, '')));
 		if (logo != '')
@@ -957,24 +960,22 @@ function parse_extinf_line(line) {
 		let ch = substr(rest, i, 1);
 		if (ch == '"')
 			in_q = !in_q;
-		else if (ch == ',' && !in_q)
+		else if (ch == ',' && !in_q) {
 			split_at = i;
+			break;
+		}
 	}
 	let meta = split_at >= 0 ? substr(rest, 0, split_at) : rest;
 	let title = split_at >= 0 ? trim(substr(rest, split_at + 1)) : '';
-	let grp_m = match(meta, /group-title="([^"]*)"/i);
-	let tname_m = match(meta, /tvg-name="([^"]*)"/i);
-	let logo_m = match(meta, /tvg-logo="([^"]*)"/i);
-	let category = grp_m ? trim(grp_m[1]) : '';
-	let tvg_name = tname_m ? trim(tname_m[1]) : '';
-	let logo = logo_m ? (valid_http_url(logo_m[1], 256) || '') : '';
-	if (title == '' && tvg_name != '')
-		title = tvg_name;
+	let attrs = {};
+	for (let attr in (match(meta, /[ \t]+([a-z0-9_-]+)[ \t]*=[ \t]*"([^"]*)"/gi) || []))
+		attrs[lc(attr[1])] = trim(attr[2]);
 	return {
-		name: title,
-		category: category,
-		tvg_name: tvg_name,
-		logo: logo
+		name: title || attrs['tvg-name'] || '',
+		category: attrs['group-title'] || '',
+		tvg_id: attrs['tvg-id'] || '',
+		tvg_name: attrs['tvg-name'] || '',
+		logo: attrs['tvg-logo'] || ''
 	};
 }
 
@@ -1020,7 +1021,7 @@ export function parse_playlist_text(raw_text, opts) {
 	let duplicates_in_input = 0;
 	let truncated = false;
 
-	function push_channel(name_raw, cat_raw, src, tvg_name_raw, logo_raw) {
+	function push_channel(name_raw, cat_raw, src, metadata) {
 		let key = sprintf('%s|%s|%d', src.proto, src.group_ip, src.group_port);
 		if (key in seen_key) {
 			duplicates_in_input++;
@@ -1035,8 +1036,6 @@ export function parse_playlist_text(raw_text, opts) {
 		if (clean_name == '')
 			clean_name = sprintf('%s:%d', src.group_ip, src.group_port);
 		let clean_cat = utf8_truncate(replace(trim('' + (cat_raw ?? '')), /[\r\n"]/g, ' '), 64) || def_cat;
-		let clean_tvg = utf8_truncate(replace(trim('' + (tvg_name_raw ?? '')), /[\r\n"]/g, ' '), 128);
-		let clean_logo = valid_http_url(logo_raw || '', 256) || '';
 		let clean_fcc = valid_ip_port(src.fcc || '') || '';
 		if (!(clean_cat in seen_cat)) {
 			seen_cat[clean_cat] = true;
@@ -1051,10 +1050,15 @@ export function parse_playlist_text(raw_text, opts) {
 		};
 		if (clean_fcc != '')
 			item.fcc = clean_fcc;
-		if (clean_logo != '')
-			item.logo = clean_logo;
-		if (clean_tvg != '')
-			item.tvg_name = clean_tvg;
+		if (metadata) {
+			let logo = valid_http_url(metadata.logo, 256) || '';
+			if (logo != '')
+				item.logo = logo;
+			if (metadata.tvg_id != '')
+				item.tvg_id = utf8_truncate(metadata.tvg_id, 128);
+			if (metadata.tvg_name != '')
+				item.tvg_name = utf8_truncate(metadata.tvg_name, 128);
+		}
 		push(channels, item);
 	}
 
@@ -1083,7 +1087,7 @@ export function parse_playlist_text(raw_text, opts) {
 			let mr = parse_multi_source_mcast(line);
 			if (mr.found) {
 				let cat = pending_extinf.category != '' ? pending_extinf.category : (pending_extgrp != '' ? pending_extgrp : def_cat);
-				push_channel(pending_extinf.name, cat, mr.found, pending_extinf.tvg_name, pending_extinf.logo);
+				push_channel(pending_extinf.name, cat, mr.found, pending_extinf);
 			} else if (mr.saw_scheme) {
 				skipped_non_mcast++;
 			} else {
@@ -1113,7 +1117,7 @@ export function parse_playlist_text(raw_text, opts) {
 		if (match(line, /^(https?|rtp|udp|igmp):\/\//i) || match(line, /^@?[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+/)) {
 			let mr = parse_multi_source_mcast(line);
 			if (mr.found)
-				push_channel('', cur_group, mr.found, '', '');
+				push_channel('', cur_group, mr.found);
 			else if (mr.saw_scheme)
 				skipped_non_mcast++;
 			else
@@ -1134,14 +1138,14 @@ export function parse_playlist_text(raw_text, opts) {
 				group_ip: trim(cols[3]),
 				group_port: valid_port(trim(cols[4]), false),
 				fcc: c_fcc
-			}, '', '');
+			});
 			continue;
 		}
 		if (length(cols) == 3) {
 			let mr3 = parse_multi_source_mcast(trim(cols[2]));
 			if (mr3.found) {
 				saw_csv = true;
-				push_channel(cols[0], cols[1], mr3.found, '', '');
+				push_channel(cols[0], cols[1], mr3.found);
 				continue;
 			}
 		}
@@ -1164,7 +1168,7 @@ export function parse_playlist_text(raw_text, opts) {
 			let mr = parse_multi_source_mcast(rhs);
 			if (mr.found) {
 				saw_txt = true;
-				push_channel(ch_name, cur_group, mr.found, '', '');
+				push_channel(ch_name, cur_group, mr.found);
 			} else if (mr.saw_scheme) {
 				saw_txt = true;
 				skipped_non_mcast++;
@@ -1539,6 +1543,8 @@ export function load_config(u) {
 			item.logo = s.logo;
 		if (s.tvg_name && s.tvg_name != '')
 			item.tvg_name = s.tvg_name;
+		if (s.tvg_id && s.tvg_id != '')
+			item.tvg_id = s.tvg_id;
 		push(channels, item);
 	});
 
@@ -2887,6 +2893,7 @@ function normalize_channel_input(ch, def_cat) {
 	if (ch.logo && trim('' + ch.logo) != '')
 		logo = valid_http_url(ch.logo, 256) || '';
 	let tvg_name = utf8_truncate(replace(trim('' + (ch.tvg_name ?? '')), /[\r\n"]/g, ' '), 128);
+	let tvg_id = utf8_truncate(replace(trim('' + (ch.tvg_id ?? '')), /[\r\n"]/g, ' '), 128);
 	return {
 		ok: true,
 		channel: {
@@ -2897,6 +2904,7 @@ function normalize_channel_input(ch, def_cat) {
 			group_port: group_port,
 			fcc: fcc,
 			logo: logo,
+			tvg_id: tvg_id,
 			tvg_name: tvg_name
 		}
 	};
@@ -2921,6 +2929,10 @@ function write_channel_uci(u, sid, c) {
 		u.set('rtl9617c_iptv_v2', sid, 'tvg_name', c.tvg_name);
 	else
 		u.delete('rtl9617c_iptv_v2', sid, 'tvg_name');
+	if (c.tvg_id && c.tvg_id != '')
+		u.set('rtl9617c_iptv_v2', sid, 'tvg_id', c.tvg_id);
+	else
+		u.delete('rtl9617c_iptv_v2', sid, 'tvg_id');
 }
 
 export function save_channel(u, ch) {

@@ -172,6 +172,9 @@ msgstr "频道组播组"
 msgid "Channel HTTP URL copied"
 msgstr "频道 HTTP 单播地址已复制"
 
+msgid "Channel Logo URL (Optional)"
+msgstr "频道台标地址（可选）"
+
 msgid "Channel Name"
 msgstr "频道名称"
 
@@ -306,6 +309,15 @@ msgstr "自动断开滞后/慢速客户端"
 
 msgid "Drops"
 msgstr "丢包"
+
+msgid "EPG"
+msgstr "EPG"
+
+msgid "EPG ID (Optional)"
+msgstr "EPG ID（可选）"
+
+msgid "EPG Name (Optional)"
+msgstr "EPG 名称（可选）"
 
 msgid "Egress Hardware Port (LDPID)"
 msgstr "硬件出端口（LDPID）"
@@ -618,6 +630,9 @@ msgstr "实时数据面转发拓扑"
 
 msgid "Live MSD Stream Hub & FCC Fast-Zap Telemetry"
 msgstr "实时 MSD 流媒体中心与 FCC 秒切台遥测"
+
+msgid "Logo"
+msgstr "台标"
 
 msgid "M2U Online · 0% CPU"
 msgstr "M2U 在线 · 0% CPU"

@@ -113,7 +113,7 @@ function ensureCss() {
 	var link = document.createElement('link');
 	link.id = 'rtl9617c-iptv-v2-css';
 	link.rel = 'stylesheet';
-	link.href = L.resource('rtl9617c-iptv-v2/iptv-v2.css') + '?v=20261214a';
+	link.href = L.resource('rtl9617c-iptv-v2/iptv-v2.css') + '?v=20261226a';
 	document.head.appendChild(link);
 }
 
@@ -280,7 +280,7 @@ function validHttpLogo(s) {
 	var v = String(s || '').trim();
 	if (!v || v.length > 256)
 		return '';
-	return /^https?:\/\/[^\s"'<>`\\]+$/.test(v) ? v : '';
+	return /^https?:\/\/[^\s"'<>`\\]+$/i.test(v) ? v : '';
 }
 
 function parseMcastSourceUrl(rawUrl) {
@@ -355,20 +355,25 @@ function parseExtinfLine(line) {
 		var c = rest.charAt(i);
 		if (c === '"')
 			inQ = !inQ;
-		else if (c === ',' && !inQ)
+		else if (c === ',' && !inQ) {
 			splitAt = i;
+			break;
+		}
 	}
 	var meta = splitAt >= 0 ? rest.slice(0, splitAt) : rest;
 	var title = splitAt >= 0 ? rest.slice(splitAt + 1).trim() : '';
-	var grpM = meta.match(/group-title="([^"]*)"/i);
-	var tvgM = meta.match(/tvg-name="([^"]*)"/i);
-	var logoM = meta.match(/tvg-logo="([^"]*)"/i);
-	var category = grpM ? grpM[1].trim() : '';
-	var tvgName = tvgM ? tvgM[1].trim() : '';
-	var logo = logoM ? validHttpLogo(logoM[1]) : '';
-	if (!title && tvgName)
-		title = tvgName;
-	return { name: title, category: category, tvg_name: tvgName, logo: logo };
+	var attrs = Object.create(null);
+	var attrRe = /[ \t]+([a-z0-9_-]+)[ \t]*=[ \t]*"([^"]*)"/gi;
+	var attr;
+	while ((attr = attrRe.exec(meta)))
+		attrs[attr[1].toLowerCase()] = attr[2].trim();
+	return {
+		name: title || attrs['tvg-name'] || '',
+		category: attrs['group-title'] || '',
+		tvg_id: attrs['tvg-id'] || '',
+		tvg_name: attrs['tvg-name'] || '',
+		logo: attrs['tvg-logo'] || ''
+	};
 }
 
 function parseMultiSourceMcast(rhs) {
@@ -394,7 +399,7 @@ function parsePlaylistText(rawText, defaultCategory, maxChannels) {
 
 	var channels = [];
 	var categories = [];
-	var seenCat = {};
+	var seenCat = Object.create(null);
 	var seenKey = {};
 	var curGroup = defCat;
 	var pendingExtinf = null;
@@ -402,7 +407,7 @@ function parsePlaylistText(rawText, defaultCategory, maxChannels) {
 	var sawM3u = false, sawTxt = false, sawCsv = false;
 	var skippedNonMcast = 0, skippedInvalid = 0, duplicates = 0, truncated = false;
 
-	function pushCh(nameRaw, catRaw, src, tvgRaw, logoRaw) {
+	function pushCh(nameRaw, catRaw, src, metadata) {
 		var key = src.proto + '|' + src.group_ip + '|' + src.group_port;
 		if (seenKey[key]) {
 			duplicates++;
@@ -415,8 +420,6 @@ function parsePlaylistText(rawText, defaultCategory, maxChannels) {
 		seenKey[key] = true;
 		var cleanName = String(nameRaw || '').replace(/[\r\n]/g, ' ').trim().slice(0, 64) || (src.group_ip + ':' + src.group_port);
 		var cleanCat = String(catRaw || '').replace(/[\r\n"]/g, ' ').trim().slice(0, 32) || defCat;
-		var cleanTvg = String(tvgRaw || '').replace(/[\r\n"]/g, ' ').trim().slice(0, 64);
-		var cleanLogo = validHttpLogo(logoRaw || '');
 		var cleanFcc = validIpPort(src.fcc || '') || '';
 		if (!seenCat[cleanCat]) {
 			seenCat[cleanCat] = true;
@@ -430,8 +433,12 @@ function parsePlaylistText(rawText, defaultCategory, maxChannels) {
 			group_port: src.group_port
 		};
 		if (cleanFcc) item.fcc = cleanFcc;
-		if (cleanLogo) item.logo = cleanLogo;
-		if (cleanTvg) item.tvg_name = cleanTvg;
+		if (metadata) {
+			var logo = validHttpLogo(metadata.logo);
+			if (logo) item.logo = logo;
+			if (metadata.tvg_id) item.tvg_id = metadata.tvg_id.slice(0, 128);
+			if (metadata.tvg_name) item.tvg_name = metadata.tvg_name.slice(0, 128);
+		}
 		channels.push(item);
 	}
 
@@ -461,7 +468,7 @@ function parsePlaylistText(rawText, defaultCategory, maxChannels) {
 			var mr = parseMultiSourceMcast(line);
 			if (mr.found) {
 				var cat = pendingExtinf.category || pendingExtgrp || defCat;
-				pushCh(pendingExtinf.name, cat, mr.found, pendingExtinf.tvg_name, pendingExtinf.logo);
+				pushCh(pendingExtinf.name, cat, mr.found, pendingExtinf);
 			} else if (mr.sawScheme) {
 				skippedNonMcast++;
 			} else {
@@ -487,7 +494,7 @@ function parsePlaylistText(rawText, defaultCategory, maxChannels) {
 		if (/^(?:https?|rtp|udp|igmp):\/\//i.test(line) || /^@?[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+/.test(line)) {
 			var mrBare = parseMultiSourceMcast(line);
 			if (mrBare.found)
-				pushCh('', curGroup, mrBare.found, '', '');
+				pushCh('', curGroup, mrBare.found);
 			else if (mrBare.sawScheme)
 				skippedNonMcast++;
 			else
@@ -507,14 +514,14 @@ function parsePlaylistText(rawText, defaultCategory, maxChannels) {
 				group_ip: cols[3].trim(),
 				group_port: validPort(cols[4].trim()),
 				fcc: cFcc
-			}, '', '');
+			});
 			continue;
 		}
 		if (cols.length === 3) {
 			var mr3 = parseMultiSourceMcast(cols[2].trim());
 			if (mr3.found) {
 				sawCsv = true;
-				pushCh(cols[0], cols[1], mr3.found, '', '');
+				pushCh(cols[0], cols[1], mr3.found);
 				continue;
 			}
 		}
@@ -532,7 +539,7 @@ function parsePlaylistText(rawText, defaultCategory, maxChannels) {
 			var mrTxt = parseMultiSourceMcast(rhs);
 			if (mrTxt.found) {
 				sawTxt = true;
-				pushCh(chName, curGroup, mrTxt.found, '', '');
+				pushCh(chName, curGroup, mrTxt.found);
 			} else if (mrTxt.sawScheme) {
 				sawTxt = true;
 				skippedNonMcast++;
@@ -644,6 +651,7 @@ return baseclass.extend({
 	decodePlaylistBuffer: decodePlaylistBuffer,
 	parseMcastSourceUrl: parseMcastSourceUrl,
 	parsePlaylistText: parsePlaylistText,
+	validHttpLogo: validHttpLogo,
 	chunkChannels: chunkChannels,
 	buildProxyUrl: buildProxyUrl,
 	ldpidLabel: ldpidLabel
