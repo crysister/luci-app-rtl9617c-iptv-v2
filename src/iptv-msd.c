@@ -91,6 +91,8 @@ struct channel_hub {
 	enum fcc_state fcc_st;
 	int mcast_fd;
 	int igmp_fd;
+	int mcast_joined_ifindex;
+	int igmp_joined_ifindex;
 	int fcc_rtp_fd;
 	int fcc_rtcp_fd;
 	uint16_t fcc_cli_port;
@@ -413,16 +415,168 @@ static void hub_close_fcc(struct channel_hub *h, bool send_term)
 	}
 }
 
+static uint16_t igmp_checksum(const void *data, size_t len)
+{
+	const uint8_t *p = (const uint8_t *)data;
+	uint32_t sum = 0;
+
+	while (len > 1) {
+		sum += ((uint32_t)p[0] << 8) | (uint32_t)p[1];
+		p += 2;
+		len -= 2;
+	}
+	if (len == 1)
+		sum += (uint32_t)p[0] << 8;
+	while (sum >> 16)
+		sum = (sum & 0xffffU) + (sum >> 16);
+	return htons((uint16_t)~sum);
+}
+
+static int read_forced_igmp_version(const char *ifname)
+{
+	if (!ifname || !*ifname)
+		return 0;
+	char path[128];
+	snprintf(path, sizeof(path), "/proc/sys/net/ipv4/conf/%s/force_igmp_version", ifname);
+	FILE *f = fopen(path, "r");
+	if (!f)
+		return 0;
+	int ver = 0;
+	if (fscanf(f, "%d", &ver) != 1)
+		ver = 0;
+	fclose(f);
+	return (ver == 2 || ver == 3) ? ver : 0;
+}
+
+static int send_igmp_report(const char *ifname, int ifindex, struct in_addr group)
+{
+	if (ifindex <= 0)
+		return -1;
+
+	int raw = socket(AF_INET, SOCK_RAW | SOCK_CLOEXEC, IPPROTO_IGMP);
+	if (raw < 0)
+		return -1;
+
+	int ttl = 1;
+	int loop = 0;
+	uint8_t ra[4] = { 0x94, 0x04, 0x00, 0x00 };
+	(void)setsockopt(raw, IPPROTO_IP, IP_MULTICAST_TTL, &ttl, sizeof(ttl));
+	(void)setsockopt(raw, IPPROTO_IP, IP_MULTICAST_LOOP, &loop, sizeof(loop));
+	(void)setsockopt(raw, IPPROTO_IP, IP_OPTIONS, ra, sizeof(ra));
+	if (ifname && *ifname)
+		(void)setsockopt(raw, SOL_SOCKET, SO_BINDTODEVICE,
+				 ifname, (socklen_t)strlen(ifname));
+
+	struct ip_mreqn mreq;
+	memset(&mreq, 0, sizeof(mreq));
+	mreq.imr_ifindex = ifindex;
+	(void)setsockopt(raw, IPPROTO_IP, IP_MULTICAST_IF, &mreq, sizeof(mreq));
+
+	int ver = read_forced_igmp_version(ifname);
+	int sent = 0;
+
+	if (ver == 0 || ver == 2) {
+		uint8_t pkt_v2[8];
+		memset(pkt_v2, 0, sizeof(pkt_v2));
+		pkt_v2[0] = 0x16; /* IGMPv2 Membership Report */
+		memcpy(&pkt_v2[4], &group.s_addr, 4);
+		uint16_t csum = igmp_checksum(pkt_v2, sizeof(pkt_v2));
+		memcpy(&pkt_v2[2], &csum, 2);
+
+		struct sockaddr_in dst;
+		memset(&dst, 0, sizeof(dst));
+		dst.sin_family = AF_INET;
+		dst.sin_addr = group;
+		if (sendto(raw, pkt_v2, sizeof(pkt_v2), MSG_DONTWAIT,
+			   (struct sockaddr *)&dst, sizeof(dst)) >= 0)
+			sent++;
+	}
+
+	if (ver == 0 || ver == 3) {
+		uint8_t pkt_v3[16];
+		memset(pkt_v3, 0, sizeof(pkt_v3));
+		pkt_v3[0] = 0x22; /* IGMPv3 Membership Report */
+		pkt_v3[7] = 1;    /* ngrec = htons(1) */
+		pkt_v3[8] = 2;    /* MODE_IS_EXCLUDE */
+		memcpy(&pkt_v3[12], &group.s_addr, 4);
+		uint16_t csum = igmp_checksum(pkt_v3, sizeof(pkt_v3));
+		memcpy(&pkt_v3[2], &csum, 2);
+
+		struct sockaddr_in dst;
+		memset(&dst, 0, sizeof(dst));
+		dst.sin_family = AF_INET;
+		dst.sin_addr.s_addr = htonl(0xe0000016U); /* 224.0.0.22 */
+		if (sendto(raw, pkt_v3, sizeof(pkt_v3), MSG_DONTWAIT,
+			   (struct sockaddr *)&dst, sizeof(dst)) >= 0)
+			sent++;
+	}
+
+	close(raw);
+	return sent > 0 ? 0 : -1;
+}
+
+static void hub_close_igmp_control(struct channel_hub *h)
+{
+	if (h->igmp_fd >= 0) {
+		if (h->igmp_joined_ifindex > 0) {
+			struct ip_mreqn mr;
+			memset(&mr, 0, sizeof(mr));
+			mr.imr_multiaddr = h->mcast_addr;
+			mr.imr_ifindex = h->igmp_joined_ifindex;
+			(void)setsockopt(h->igmp_fd, IPPROTO_IP, IP_DROP_MEMBERSHIP,
+					 &mr, sizeof(mr));
+		}
+		close(h->igmp_fd);
+		h->igmp_fd = -1;
+	}
+	h->igmp_joined_ifindex = 0;
+}
+
+static void hub_close_mcast_socket(struct channel_hub *h)
+{
+	if (h->mcast_fd >= 0) {
+		if (h->mcast_joined && h->mcast_joined_ifindex > 0) {
+			struct group_req gr;
+			memset(&gr, 0, sizeof(gr));
+			gr.gr_interface = (uint32_t)h->mcast_joined_ifindex;
+			struct sockaddr_in *gsin = (struct sockaddr_in *)&gr.gr_group;
+			gsin->sin_family = AF_INET;
+			gsin->sin_addr = h->mcast_addr;
+			(void)setsockopt(h->mcast_fd, IPPROTO_IP, MCAST_LEAVE_GROUP,
+					 &gr, sizeof(gr));
+		}
+		(void)epoll_ctl(h->ctx->ep_fd, EPOLL_CTL_DEL, h->mcast_fd, NULL);
+		close(h->mcast_fd);
+		h->mcast_fd = -1;
+	}
+	h->mcast_joined = false;
+	h->mcast_joined_ifindex = 0;
+}
+
 static int hub_join_igmp_control(struct channel_hub *h)
 {
 	struct msd_ctx *ctx = h->ctx;
 
-	if (h->igmp_fd >= 0)
-		return 0;
 	if (!ctx->igmp_ifname[0] ||
-	    strcmp(ctx->igmp_ifname, ctx->mcast_ifname) == 0 ||
-	    ctx->igmp_ifindex <= 0)
+	    strcmp(ctx->igmp_ifname, ctx->mcast_ifname) == 0) {
+		hub_close_igmp_control(h);
 		return 0;
+	}
+	if (ctx->igmp_ifindex <= 0) {
+		if (h->igmp_fd >= 0) {
+			syslog(LOG_WARNING, "IGMP control interface %s disappeared; closing control socket",
+			       ctx->igmp_ifname);
+			hub_close_igmp_control(h);
+		}
+		return -1;
+	}
+	if (h->igmp_fd >= 0) {
+		if (h->igmp_joined_ifindex == ctx->igmp_ifindex)
+			return 0;
+		syslog(LOG_INFO, "IGMP control interface %s ifindex changed (%d -> %d); rejoining",
+		       ctx->igmp_ifname, h->igmp_joined_ifindex, ctx->igmp_ifindex);
+		hub_close_igmp_control(h);
+	}
 
 	int fd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
 	if (fd < 0)
@@ -452,20 +606,34 @@ static int hub_join_igmp_control(struct channel_hub *h)
 	}
 
 	h->igmp_fd = fd;
+	h->igmp_joined_ifindex = ctx->igmp_ifindex;
 	return 0;
 }
 
 static int hub_join_multicast(struct channel_hub *h)
 {
-	if (h->mcast_joined && h->mcast_fd >= 0) {
-		if (h->igmp_fd < 0) {
-			refresh_iface_indices(h->ctx);
-			(void)hub_join_igmp_control(h);
-		}
-		return 0;
+	struct msd_ctx *ctx = h->ctx;
+
+	refresh_iface_indices(ctx);
+	if (ctx->mcast_ifname[0] && ctx->mcast_ifindex <= 0) {
+		syslog(LOG_WARNING, "Multicast interface %s not available; skipping join",
+		       ctx->mcast_ifname);
+		hub_close_mcast_socket(h);
+		h->next_rejoin_ms = mono_ms() + 2000ULL;
+		return -1;
 	}
 
-	refresh_iface_indices(h->ctx);
+	if (h->mcast_joined && h->mcast_fd >= 0) {
+		if (h->mcast_joined_ifindex == ctx->mcast_ifindex) {
+			(void)hub_join_igmp_control(h);
+			return 0;
+		}
+		syslog(LOG_INFO, "Multicast interface %s ifindex changed (%d -> %d); rebuilding socket",
+		       ctx->mcast_ifname[0] ? ctx->mcast_ifname : "any",
+		       h->mcast_joined_ifindex, ctx->mcast_ifindex);
+		hub_close_mcast_socket(h);
+	}
+
 	if (h->mcast_fd < 0) {
 		int fd = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
 		if (fd < 0)
@@ -475,16 +643,21 @@ static int hub_join_multicast(struct channel_hub *h)
 #ifdef SO_REUSEPORT
 		(void)setsockopt(fd, SOL_SOCKET, SO_REUSEPORT, &one, sizeof(one));
 #endif
-		int rcv = h->ctx->rcvbuf_bytes;
+		int rcv = ctx->rcvbuf_bytes;
 		(void)setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcv, sizeof(rcv));
 #ifdef IP_MULTICAST_ALL
 		int zero = 0;
 		(void)setsockopt(fd, IPPROTO_IP, IP_MULTICAST_ALL, &zero, sizeof(zero));
 #endif
-		if (h->ctx->mcast_ifname[0]) {
-			(void)setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
-					 h->ctx->mcast_ifname,
-					 (socklen_t)strlen(h->ctx->mcast_ifname));
+		if (ctx->mcast_ifname[0]) {
+			if (setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE,
+				       ctx->mcast_ifname,
+				       (socklen_t)strlen(ctx->mcast_ifname)) < 0) {
+				syslog(LOG_WARNING, "Multicast SO_BINDTODEVICE(%s) failed: %s",
+				       ctx->mcast_ifname, strerror(errno));
+				close(fd);
+				return -1;
+			}
 		}
 
 		struct sockaddr_in baddr = {
@@ -505,12 +678,12 @@ static int hub_join_multicast(struct channel_hub *h)
 		h->ep_mcast.fd = fd;
 		h->ep_mcast.owner = h;
 		struct epoll_event ev = { .events = EPOLLIN, .data.ptr = &h->ep_mcast };
-		(void)epoll_ctl(h->ctx->ep_fd, EPOLL_CTL_ADD, fd, &ev);
+		(void)epoll_ctl(ctx->ep_fd, EPOLL_CTL_ADD, fd, &ev);
 	}
 
 	struct group_req gr;
 	memset(&gr, 0, sizeof(gr));
-	gr.gr_interface = h->ctx->mcast_ifindex > 0 ? (uint32_t)h->ctx->mcast_ifindex : 0U;
+	gr.gr_interface = ctx->mcast_ifindex > 0 ? (uint32_t)ctx->mcast_ifindex : 0U;
 	struct sockaddr_in *gsin = (struct sockaddr_in *)&gr.gr_group;
 	gsin->sin_family = AF_INET;
 	gsin->sin_addr = h->mcast_addr;
@@ -520,16 +693,26 @@ static int hub_join_multicast(struct channel_hub *h)
 		struct ip_mreqn mr;
 		memset(&mr, 0, sizeof(mr));
 		mr.imr_multiaddr = h->mcast_addr;
-		mr.imr_ifindex = h->ctx->mcast_ifindex;
-		(void)setsockopt(h->mcast_fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mr, sizeof(mr));
+		mr.imr_ifindex = ctx->mcast_ifindex;
+		if (setsockopt(h->mcast_fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mr, sizeof(mr)) < 0 &&
+		    errno != EADDRINUSE) {
+			char mstr[INET_ADDRSTRLEN];
+			inet_ntop(AF_INET, &h->mcast_addr, mstr, sizeof(mstr));
+			syslog(LOG_WARNING, "Multicast join %s on %s failed: %s",
+			       mstr, ctx->mcast_ifname[0] ? ctx->mcast_ifname : "any",
+			       strerror(errno));
+			hub_close_mcast_socket(h);
+			h->next_rejoin_ms = mono_ms() + 2000ULL;
+			return -1;
+		}
 	}
 
-	if (h->igmp_fd < 0)
-		(void)hub_join_igmp_control(h);
-
 	h->mcast_joined = true;
-	if (h->ctx->rejoin_sec > 0)
-		h->next_rejoin_ms = mono_ms() + (uint64_t)h->ctx->rejoin_sec * 1000ULL;
+	h->mcast_joined_ifindex = ctx->mcast_ifindex;
+	(void)hub_join_igmp_control(h);
+
+	int interval = ctx->rejoin_sec > 0 ? ctx->rejoin_sec : 5;
+	h->next_rejoin_ms = mono_ms() + (uint64_t)interval * 1000ULL;
 	return 0;
 }
 
@@ -902,15 +1085,8 @@ static void hub_release_if_unused(struct channel_hub *h)
 	if (!h || !h->used || h->client_count > 0)
 		return;
 	hub_close_fcc(h, h->fcc_st == FCC_UNICAST || h->fcc_st == FCC_SYNCING);
-	if (h->igmp_fd >= 0) {
-		close(h->igmp_fd);
-		h->igmp_fd = -1;
-	}
-	if (h->mcast_fd >= 0) {
-		(void)epoll_ctl(h->ctx->ep_fd, EPOLL_CTL_DEL, h->mcast_fd, NULL);
-		close(h->mcast_fd);
-		h->mcast_fd = -1;
-	}
+	hub_close_igmp_control(h);
+	hub_close_mcast_socket(h);
 	free(h->ring);
 	h->ring = NULL;
 	h->used = false;
@@ -1943,28 +2119,41 @@ static void on_timer_tick(struct msd_ctx *ctx)
 			(void)hub_join_multicast(h);
 		}
 
-		if (ctx->rejoin_sec > 0 && h->mcast_joined && h->mcast_fd >= 0 &&
-		    now >= h->next_rejoin_ms) {
-			refresh_iface_indices(ctx);
-			struct group_req gr;
-			memset(&gr, 0, sizeof(gr));
-			gr.gr_interface = ctx->mcast_ifindex > 0 ? (uint32_t)ctx->mcast_ifindex : 0U;
-			struct sockaddr_in *gsin = (struct sockaddr_in *)&gr.gr_group;
-			gsin->sin_family = AF_INET;
-			gsin->sin_addr = h->mcast_addr;
-			(void)setsockopt(h->mcast_fd, IPPROTO_IP, MCAST_LEAVE_GROUP, &gr, sizeof(gr));
-			(void)setsockopt(h->mcast_fd, IPPROTO_IP, MCAST_JOIN_GROUP, &gr, sizeof(gr));
-			if (h->igmp_fd >= 0 && ctx->igmp_ifindex > 0) {
-				struct ip_mreqn mr;
-				memset(&mr, 0, sizeof(mr));
-				mr.imr_multiaddr = h->mcast_addr;
-				mr.imr_ifindex = ctx->igmp_ifindex;
-				(void)setsockopt(h->igmp_fd, IPPROTO_IP, IP_DROP_MEMBERSHIP, &mr, sizeof(mr));
-				(void)setsockopt(h->igmp_fd, IPPROTO_IP, IP_ADD_MEMBERSHIP, &mr, sizeof(mr));
-			} else if (h->igmp_fd < 0) {
-				(void)hub_join_igmp_control(h);
+		if (h->fcc_st == FCC_MCAST_ACTIVE && now >= h->next_rejoin_ms) {
+			if (!h->mcast_joined || h->mcast_fd < 0) {
+				(void)hub_join_multicast(h);
+			} else {
+				refresh_iface_indices(ctx);
+				if (ctx->mcast_ifname[0] && ctx->mcast_ifindex <= 0) {
+					syslog(LOG_WARNING, "Multicast interface %s vanished; waiting to rejoin",
+					       ctx->mcast_ifname);
+					hub_close_mcast_socket(h);
+					h->next_rejoin_ms = now + 2000ULL;
+				} else if (ctx->mcast_ifindex != h->mcast_joined_ifindex) {
+					(void)hub_join_multicast(h);
+				} else {
+					/* Steady-state refresh: send unsolicited raw IGMP Report without
+					 * issuing MCAST_LEAVE_GROUP / IP_DROP_MEMBERSHIP (no drop gap).
+					 */
+					if (ctx->rejoin_sec > 0 && ctx->mcast_ifindex > 0)
+						(void)send_igmp_report(ctx->mcast_ifname,
+								       ctx->mcast_ifindex,
+								       h->mcast_addr);
+
+					if (ctx->igmp_ifname[0] &&
+					    strcmp(ctx->igmp_ifname, ctx->mcast_ifname) != 0) {
+						if (ctx->igmp_ifindex != h->igmp_joined_ifindex || h->igmp_fd < 0) {
+							(void)hub_join_igmp_control(h);
+						} else if (ctx->rejoin_sec > 0 && ctx->igmp_ifindex > 0) {
+							(void)send_igmp_report(ctx->igmp_ifname,
+									       ctx->igmp_ifindex,
+									       h->mcast_addr);
+						}
+					}
+					int interval = ctx->rejoin_sec > 0 ? ctx->rejoin_sec : 5;
+					h->next_rejoin_ms = now + (uint64_t)interval * 1000ULL;
+				}
 			}
-			h->next_rejoin_ms = now + (uint64_t)ctx->rejoin_sec * 1000ULL;
 		}
 
 		if (dt_ms >= 1500ULL) {

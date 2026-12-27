@@ -13,9 +13,40 @@ STATE_DIR="/var/run/rtl9617c-iptv-v2"
 LEASE_FILE="$STATE_DIR/lease.env"
 OPT121_FILE="$STATE_DIR/opt121.routes"
 MAIN_OPT121_FILE="$STATE_DIR/main_opt121.routes"
+MCAST_INHERITED_IP_FILE="$STATE_DIR/mcast_inherited_ip"
 
 iptv2_uci() {
 	uci -q get "rtl9617c_iptv_v2.uplink.$1" 2>/dev/null || printf '%s' "${2:-}"
+}
+
+iptv2_clean_inherited_mcast_ip() {
+	local old_ip old_dev
+	[ -f "$MCAST_INHERITED_IP_FILE" ] || return 0
+	read -r old_ip old_dev < "$MCAST_INHERITED_IP_FILE" 2>/dev/null || true
+	if [ -n "${old_ip:-}" ] && [ -n "${old_dev:-}" ]; then
+		ip -4 addr del "$old_ip/32" dev "$old_dev" 2>/dev/null || true
+	fi
+	rm -f "$MCAST_INHERITED_IP_FILE"
+}
+
+iptv2_sync_inherited_mcast_ip() {
+	local src_ip="$1" mcast_dev mcast_static inherit_ip prev want
+	mcast_dev="$(uci -q get network.iptv_mcast.device 2>/dev/null || true)"
+	mcast_static="$(iptv2_uci mcast_ipaddr '')"
+	inherit_ip="$(iptv2_uci mcast_inherit_ip 1)"
+	if [ -z "$src_ip" ] || [ -z "$mcast_dev" ] || [ ! -d "/sys/class/net/$mcast_dev" ] || \
+	   [ -n "$mcast_static" ] || [ "$inherit_ip" = "0" ]; then
+		iptv2_clean_inherited_mcast_ip
+		return 0
+	fi
+	want="$src_ip $mcast_dev"
+	prev="$(cat "$MCAST_INHERITED_IP_FILE" 2>/dev/null || true)"
+	if [ -n "$prev" ] && [ "$prev" != "$want" ]; then
+		iptv2_clean_inherited_mcast_ip
+	fi
+	mkdir -p "$STATE_DIR"
+	ip -4 addr replace "$src_ip/32" dev "$mcast_dev" 2>/dev/null || true
+	printf '%s\n' "$want" > "$MCAST_INHERITED_IP_FILE"
 }
 
 iptv2_clean_main_opt121() {
@@ -105,6 +136,7 @@ esac
 
 case "${1:-}" in
 	deconfig)
+		iptv2_clean_inherited_mcast_ip
 		iptv2_clean_main_opt121
 		ip -4 route flush table "$TABLE_ID" 2>/dev/null || true
 		rm -f "$LEASE_FILE" "$OPT121_FILE"
@@ -117,6 +149,7 @@ case "${1:-}" in
 		iptv2_clean_main_opt121
 		rm -f "$OPT121_FILE.tmp" "$MAIN_OPT121_FILE.tmp"
 		iptv2_seed_base_routes "$TABLE_ID"
+		iptv2_sync_inherited_mcast_ip "${ip:-}"
 
 		if [ -n "${ip:-}" ]; then
 			NETWORK=""

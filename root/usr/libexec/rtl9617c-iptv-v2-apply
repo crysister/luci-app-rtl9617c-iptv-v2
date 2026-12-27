@@ -2,9 +2,68 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 'use strict';
 
-import { access, readfile, writefile } from 'fs';
+import { access, mkdir, popen, readfile, unlink, writefile } from 'fs';
 import { cursor } from 'uci';
 import * as iptv from 'rtl9617c.iptv_v2';
+
+const MCAST_INHERITED_IP_FILE = iptv.STATE_DIR + '/mcast_inherited_ip';
+
+function cleanup_inherited_mcast_ip() {
+	let prev = trim(readfile(MCAST_INHERITED_IP_FILE) || '');
+	if (prev != '') {
+		let parts = split(prev, /[ \t]+/);
+		if (length(parts) >= 2 && iptv.valid_unicast_ipv4(parts[0]) && parts[1] != '')
+			system(['ip', '-4', 'addr', 'del', parts[0] + '/32', 'dev', parts[1]]);
+		unlink(MCAST_INHERITED_IP_FILE);
+	}
+}
+
+function detect_dev_ipv4(dev) {
+	if (!dev || dev == '')
+		return '';
+	let p = popen(sprintf('ip -4 -o addr show dev %s scope global 2>/dev/null', dev), 'r');
+	if (!p)
+		return '';
+	let raw = p.read('all') || '';
+	p.close();
+	for (let line in split(raw, '\n')) {
+		let m = match(line, /\binet\s+([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)\//);
+		if (m && iptv.valid_unicast_ipv4(m[1]))
+			return m[1];
+	}
+	return '';
+}
+
+function sync_inherited_mcast_ip(up, caps, devs) {
+	let mcast_dev = devs.mcast_dev || '';
+	if (!caps.has_l3 || caps.has_l2 || mcast_dev == '' ||
+	    !up.mcast_inherit_ip || trim('' + (up.mcast_ipaddr ?? '')) != '' ||
+	    !access('/sys/class/net/' + mcast_dev, 'r')) {
+		cleanup_inherited_mcast_ip();
+		return;
+	}
+
+	let src_dev = (up.l3_proto == 'pppoe') ? 'pppoe-iptv' : (devs.l3_dev || '');
+	let src_ip = detect_dev_ipv4(src_dev);
+	if (src_ip == '' && up.l3_proto == 'static') {
+		let m = match(trim('' + (up.l3_ipaddr ?? '')), /^([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+)\//);
+		if (m && iptv.valid_unicast_ipv4(m[1]))
+			src_ip = m[1];
+	}
+	if (src_ip == '') {
+		cleanup_inherited_mcast_ip();
+		return;
+	}
+
+	let prev = trim(readfile(MCAST_INHERITED_IP_FILE) || '');
+	let want = src_ip + ' ' + mcast_dev;
+	if (prev != '' && prev != want)
+		cleanup_inherited_mcast_ip();
+	if (!access(iptv.STATE_DIR, 'r'))
+		mkdir(iptv.STATE_DIR, 0o755);
+	system(['ip', '-4', 'addr', 'replace', src_ip + '/32', 'dev', mcast_dev]);
+	writefile(MCAST_INHERITED_IP_FILE, want + '\n');
+}
 
 function apply_kernel_sysctls(cfg) {
 	let up = cfg.uplink;
@@ -36,12 +95,16 @@ function apply_kernel_sysctls(cfg) {
 					writefile(p, '0\n');
 			}
 		}
-		let eff_igmp = devs.l3_dev != '' ? devs.l3_dev : mcast_dev;
-		if (eff_igmp != '' && (px.igmp_version == 2 || px.igmp_version == 3)) {
-			let p = '/proc/sys/net/ipv4/conf/' + eff_igmp + '/force_igmp_version';
-			if (access(p, 'w'))
-				writefile(p, sprintf('%d\n', px.igmp_version));
+		let igmp_seen = {};
+		for (let dev in [devs.l3_join_dev, devs.l3_dev]) {
+			if (dev != '' && !(dev in igmp_seen) && (px.igmp_version == 2 || px.igmp_version == 3)) {
+				igmp_seen[dev] = true;
+				let p = '/proc/sys/net/ipv4/conf/' + dev + '/force_igmp_version';
+				if (access(p, 'w'))
+					writefile(p, sprintf('%d\n', px.igmp_version));
+			}
 		}
+		sync_inherited_mcast_ip(up, caps, devs);
 		/* Maintain leak-proof isolated routing table guard */
 		let tbl = iptv.clamp_int(up.ip4table, 1, 252, 108);
 		system(['ip', '-4', 'route', 'replace', 'unreachable', 'default', 'metric', '65535', 'table', '' + tbl]);
@@ -84,6 +147,7 @@ function cleanup_opt121_routes(u) {
 			}
 		}
 	}
+	cleanup_inherited_mcast_ip();
 	system(['ip', '-4', 'route', 'flush', 'table', '' + tbl]);
 	system(['rm', '-rf', iptv.STATE_DIR, '/var/run/rtl9617c-iptv-msd']);
 }
@@ -194,7 +258,7 @@ if (cmd == 'joiner_args') {
 	if (!pe.driver_loaded || pe.wfo_managed)
 		exit(0);
 	let devs = iptv.resolve_runtime_devs(up);
-	let join_dev = devs.l3_dev;
+	let join_dev = devs.l3_join_dev;
 	if (join_dev == '')
 		exit(0);
 	let uniq = {};

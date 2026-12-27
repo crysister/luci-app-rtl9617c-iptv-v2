@@ -537,7 +537,13 @@ assert_eq('dev_l3_up', d_l3.up_dev, 'pon0.3964');
 assert_eq('dev_l3_mcast', d_l3.mcast_dev, 'pon0.4000');
 assert_eq('dev_l3_if', d_l3.l3_dev, 'pon0.3964');
 assert_eq('dev_l3_mcast_if', d_l3.l3_mcast_dev, 'pon0.4000');
-assert_eq('dev_l3_igmp_if', d_l3.l3_igmp_dev, 'pon0.3964');
+assert_eq('dev_l3_igmp_if_default_same', d_l3.l3_igmp_dev, '');
+assert_eq('dev_l3_join_if_default_mcast', d_l3.l3_join_dev, 'pon0.4000');
+
+let d_l3_biz = iptv.resolve_runtime_devs({ mode: 'l3_fusion', upstream_tagged: true, upstream_vid: '45', mcast_vid: '51', mcast_igmp_on_business: true });
+assert_eq('dev_l3_biz_mcast', d_l3_biz.l3_mcast_dev, 'pon0.51');
+assert_eq('dev_l3_biz_igmp', d_l3_biz.l3_igmp_dev, 'pon0.45');
+assert_eq('dev_l3_biz_join', d_l3_biz.l3_join_dev, 'pon0.45');
 
 let d_hyb = iptv.resolve_runtime_devs({ l2_mode: 'dedicated', l3_enabled: true, upstream_tagged: true, upstream_vid: '3964', mcast_vid: '4000' });
 assert_eq('dev_hyb_up', d_hyb.up_dev, 'pon0.3964');
@@ -545,6 +551,7 @@ assert_eq('dev_hyb_mcast', d_hyb.mcast_dev, 'pon0.4000');
 assert_eq('dev_hyb_l3_if', d_hyb.l3_dev, 'br-iptv');
 assert_eq('dev_hyb_l3_mcast_if', d_hyb.l3_mcast_dev, 'br-iptv');
 assert_eq('dev_hyb_l3_igmp_if', d_hyb.l3_igmp_dev, '');
+assert_eq('dev_hyb_l3_join_if', d_hyb.l3_join_dev, 'br-iptv');
 
 /* Multi-package mock UCI for end-to-end apply_uplink_and_proxy hybrid verification */
 function make_multi_uci(init) {
@@ -622,6 +629,47 @@ assert_eq('pure_l3_has_iptv_mcast', hu.pkgs.network.iptv_mcast.device, 'pon0.400
 assert_eq('pure_l3_no_br_iptv', hu.pkgs.network.iptv_bridge, null);
 assert_eq('pure_l3_persisted_l2', hu.pkgs.rtl9617c_iptv_v2.uplink.l2_mode, 'off');
 assert_eq('pure_l3_persisted_l3', hu.pkgs.rtl9617c_iptv_v2.uplink.l3_enabled, '1');
+assert_eq('pure_l3_persisted_igmp_biz_default_0', hu.pkgs.rtl9617c_iptv_v2.uplink.mcast_igmp_on_business, '0');
+assert_eq('pure_l3_persisted_inherit_ip_default_1', hu.pkgs.rtl9617c_iptv_v2.uplink.mcast_inherit_ip, '1');
+assert_eq('pure_l3_persisted_fast_leave_default_0', hu.pkgs.rtl9617c_iptv_v2.uplink.l3_fast_leave, '0');
+
+/* Dual-VLAN L3 with cloned MAC & opt-in business-VLAN IGMP + fast_leave */
+let hu2 = make_multi_uci({
+	network: {
+		wan: { '.name': 'wan', '.type': 'interface', device: 'pon0.3961', proto: 'pppoe' },
+		br_lan: { '.name': 'br_lan', '.type': 'device', name: 'br-lan', type: 'bridge', ports: ['lan1', 'lan2', 'lan3', 'lan4'] }
+	}
+});
+let l3_dual_mac = iptv.apply_uplink_and_proxy(hu2, {
+	uplink: {
+		l2_mode: 'off', l3_enabled: true,
+		upstream_tagged: true, upstream_vid: '3964', mcast_vid: '4000',
+		macaddr: 'aa:bb:cc:dd:ee:11',
+		l3_proto: 'dhcp', mcast_igmp_on_business: false, mcast_inherit_ip: true,
+		l3_fast_leave: false, l3_query_interval: ''
+	},
+	http_proxy: { enabled: false }
+});
+assert_true('dual_l3_mac_ok', l3_dual_mac.ok);
+assert_eq('dual_l3_pon_vlan_mac', hu2.pkgs.network.iptv_pon_vlan.macaddr, 'aa:bb:cc:dd:ee:11');
+assert_eq('dual_l3_mcast_vlan_mac_inherited', hu2.pkgs.network.iptv_mcast_vlan.macaddr, 'aa:bb:cc:dd:ee:11');
+assert_eq('dual_l3_igmp_biz_0', hu2.pkgs.rtl9617c_iptv_v2.uplink.mcast_igmp_on_business, '0');
+assert_eq('dual_l3_qint_empty_deleted', hu2.pkgs.rtl9617c_iptv_v2.uplink.l3_query_interval, null);
+
+let l3_dual_optin = iptv.apply_uplink_and_proxy(hu2, {
+	uplink: {
+		l2_mode: 'off', l3_enabled: true,
+		upstream_tagged: true, upstream_vid: '45', mcast_vid: '51',
+		l3_proto: 'dhcp', mcast_igmp_on_business: true, mcast_inherit_ip: false,
+		l3_fast_leave: true, l3_query_interval: '60'
+	},
+	http_proxy: { enabled: false }
+});
+assert_true('dual_l3_optin_ok', l3_dual_optin.ok);
+assert_eq('dual_l3_optin_igmp_biz_1', hu2.pkgs.rtl9617c_iptv_v2.uplink.mcast_igmp_on_business, '1');
+assert_eq('dual_l3_optin_inherit_0', hu2.pkgs.rtl9617c_iptv_v2.uplink.mcast_inherit_ip, '0');
+assert_eq('dual_l3_optin_fast_leave_1', hu2.pkgs.rtl9617c_iptv_v2.uplink.l3_fast_leave, '1');
+assert_eq('dual_l3_optin_qint_60', hu2.pkgs.rtl9617c_iptv_v2.uplink.l3_query_interval, '60');
 
 /* Note: on CI host without /sys/class/net/lan4, lan_ports filter empties; verify non-empty check fails cleanly */
 let h_noports = iptv.apply_uplink_and_proxy(hu, {

@@ -211,8 +211,8 @@ msgstr "客户端数"
 msgid "Clone STB MAC Address (Optional)"
 msgstr "克隆机顶盒 MAC 地址（可选）"
 
-msgid "Clone operator STB MAC on the IPTV VLAN when ISP binds DHCP/FCC to MAC."
-msgstr "当运营商将 DHCP/FCC 与机顶盒 MAC 绑定时，在 IPTV VLAN 上克隆该 MAC。"
+msgid "Clone operator STB MAC on the IPTV VLAN(s) when ISP binds DHCP/FCC/IGMP to MAC."
+msgstr "当运营商将 DHCP/FCC/IGMP 与机顶盒 MAC 绑定时，在 IPTV 业务与组播 VLAN 上克隆该 MAC。"
 
 msgid "Configure in Tab 2"
 msgstr "在标签页 2 配置"
@@ -463,8 +463,8 @@ msgstr "IGMP 订阅刷新周期（秒）"
 msgid "IGMP Membership Keeper"
 msgstr "IGMP 上行保活订阅"
 
-msgid "IGMP Query / Rejoin Interval (sec)"
-msgstr "IGMP 查询 / 重加组周期（秒）"
+msgid "LAN IGMP/MLD Querier Interval (sec)"
+msgstr "LAN 侧 IGMP/MLD 查询间隔（秒）"
 
 msgid "IGMP Snooping"
 msgstr "IGMP 监听（Snooping）"
@@ -604,8 +604,8 @@ msgstr "已获取租约"
 msgid "Leave empty for open LAN access"
 msgstr "留空表示局域网内免令牌直接访问"
 
-msgid "Leave empty for proto none (or e.g. 10.254.254.6/30)"
-msgstr "留空则使用无地址模式 (proto none)，或填如 10.254.254.6/30"
+msgid "Leave empty to auto-inherit business VLAN IP (or e.g. 10.254.254.6/30)"
+msgstr "留空自动继承业务 VLAN 的 IPv4 地址（或手填如 10.254.254.6/30）"
 
 msgid "Leave empty for single VLAN (e.g. 51)"
 msgstr "单 VLAN 留空（双 VLAN 如 51）"
@@ -925,8 +925,8 @@ msgstr "实时展示 rtl9617c-iptv-msd 当前服务的活跃组播/FCC 频道、
 msgid "Recommended"
 msgstr "推荐"
 
-msgid "Recommended 30s to prevent ISP multicast timeout drops."
-msgstr "推荐 30 秒，可避免部分运营商组播超时断流。"
+msgid "Interval for omcproxy to query LAN clients (RFC default 125s; leave empty for default). Does not control upstream ISP rejoin."
+msgstr "omcproxy 向 LAN 终端发送组成员查询的间隔（RFC 默认 125 秒，留空使用默认）；不控制上游运营商续期。"
 
 msgid "Refresh LAN Devices"
 msgstr "刷新局域网设备"
@@ -1135,8 +1135,8 @@ msgstr "上行组播接口与 FCC 接口将自动跟随“总览与拓扑”页�
 msgid "Uptime"
 msgstr "在线时长"
 
-msgid "Used when ISP sends IGMP/auth on one VLAN and RTP multicast on another."
-msgstr "适用于运营商将认证/IGMP 与 RTP 组播数据拆分在两个不同 VLAN 的场景。"
+msgid "Used when ISP separates business/auth VLAN from RTP multicast VLAN. In L3 mode IGMP/MLD joins default to this multicast VLAN."
+msgstr "适用于运营商将业务/认证 VLAN 与 RTP 组播 VLAN 分离的场景。三层模式下 IGMP/MLD 加组默认走该组播 VLAN。"
 
 msgid "Used when client URL omits ?fcc=; falls back to multicast in 450ms if unreachable."
 msgstr "客户端 URL 未携带 ?fcc= 时自动使用；若 450ms 内无响应则无缝回退至原生组播。"
@@ -1464,4 +1464,19 @@ msgstr "您可在下方预先添加 PE M2U 规则；在“总览与拓扑”页�
 
 msgid "br-iptv bridges the selected STB port(s) directly to PON IPTV VLAN(s) while also serving as the router L3 uplink for br-lan HTTP Unicast Proxy & omcproxy. Tip: if your physical STB authenticates via DHCP/PPPoE, choose Static IPv4 (dummy IP) on the router L3 side to avoid session conflicts, and do not clone the physical STB MAC onto br-iptv."
 msgstr "br-iptv 会将所选机顶盒网口直连桥接至 PON IPTV VLAN，同时作为路由器的三层上行口供 br-lan HTTP 转单播与 omcproxy 使用。提示：若物理机顶盒自行做 DHCP/PPPoE 认证，路由器三层协议建议选“静态 IPv4（伪 IP）”仅发 IGMP 加组以避免抢号冲突，且切勿将机顶盒 MAC 克隆到 br-iptv。"
+
+msgid "Auth/Unicast"
+msgstr "业务/单播"
+
+msgid "IGMP & Multicast"
+msgstr "IGMP 与组播"
+
+msgid "Auto-Inherit Business VLAN IPv4 on Multicast VLAN (IGMP Source IP)"
+msgstr "组播 VLAN 自动继承业务 VLAN 的 IPv4（作为 IGMP 源地址）"
+
+msgid "Send IGMP/MLD Joins on Business VLAN (Advanced ISP Opt-In)"
+msgstr "IGMP/MLD 加组走业务 VLAN（仅特殊运营商按需勾选）"
+
+msgid "omcproxy Fast Leave (fast_leave)"
+msgstr "omcproxy 快速离组（fast_leave）"
 

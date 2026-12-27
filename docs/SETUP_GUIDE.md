@@ -65,7 +65,9 @@ flowchart TD
 
 #### 情况 A：只需看组播直播，运营商不校验 IP（最省心）
 - **L3 协议** 选 **`静态 IP (static)`**，保持默认哑地址 `10.254.254.2/30`（网关留空）即可让 `omcproxy` / 单播代理向上游发 IGMP 加组包。
-- 若有独立组播 VLAN（`mcast_vid`），填写 `mcast_vid`（若组播口也需源 IP 才能发 IGMP，可在 `mcast_ipaddr` 填哑地址如 `10.254.254.6/30`）。
+- 若有独立组播 VLAN（`mcast_vid`），填写 `mcast_vid`：
+  - 三层双 VLAN 模式下 **IGMP/MLD 加组默认落在组播 VLAN**（与上游 querier 同口，避免超时断流），且组播 VLAN 会自动继承业务 VLAN 的 IPv4 地址（`/32` 主机地址，不干扰单播路由）与克隆 MAC（若已配置），一般无需手工填哑地址；
+  - 仅在当地运营商明确要求「IGMP 加组走业务 VLAN、RTP 组播走组播 VLAN」时，再按需勾选高级选项 **IGMP/MLD 加组走业务 VLAN (`mcast_igmp_on_business`)**。
 
 #### 情况 B：电信 / 联通 / 移动 IPoE DHCP 鉴权（需要 FCC 秒切台 / 回放 / 频道表）
 - **L3 协议** 选 **`DHCP`**，按需配置以下关键项：

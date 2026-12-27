@@ -1470,6 +1470,8 @@ export function resolve_runtime_devs(up) {
 		mcast_vid = null;
 	let up_dev = up_tagged ? (up_vid ? ('pon0.' + up_vid) : '') : 'pon0';
 	let mcast_dev = mcast_vid ? ('pon0.' + mcast_vid) : null;
+	let igmp_on_biz = (o.mcast_igmp_on_business === true || o.mcast_igmp_on_business === 1 ||
+			   o.mcast_igmp_on_business === '1' || o.mcast_igmp_on_business === 'true');
 
 	let l3_dev = '';
 	let l3_mcast_dev = '';
@@ -1482,11 +1484,13 @@ export function resolve_runtime_devs(up) {
 		} else {
 			l3_dev = up_dev;
 			l3_mcast_dev = mcast_dev || up_dev;
-			l3_igmp_dev = (mcast_dev && up_dev && mcast_dev != up_dev) ? up_dev : '';
+			l3_igmp_dev = (mcast_dev && up_dev && mcast_dev != up_dev && igmp_on_biz) ? up_dev : '';
 		}
 	} else if (caps.ok && caps.has_l2) {
 		l3_dev = 'br-iptv';
 	}
+
+	let l3_join_dev = (l3_igmp_dev != '') ? l3_igmp_dev : (l3_mcast_dev != '' ? l3_mcast_dev : l3_dev);
 
 	return {
 		up_vid: up_vid,
@@ -1495,7 +1499,8 @@ export function resolve_runtime_devs(up) {
 		mcast_dev: mcast_dev,
 		l3_dev: l3_dev,
 		l3_mcast_dev: l3_mcast_dev,
-		l3_igmp_dev: l3_igmp_dev
+		l3_igmp_dev: l3_igmp_dev,
+		l3_join_dev: l3_join_dev
 	};
 }
 
@@ -1564,6 +1569,8 @@ export function load_config(u) {
 			mcast_vid: up.mcast_vid != null ? '' + up.mcast_vid : '',
 			mcast_pcp: up.mcast_pcp != null ? '' + up.mcast_pcp : '',
 			mcast_ipaddr: up.mcast_ipaddr != null ? '' + up.mcast_ipaddr : '',
+			mcast_inherit_ip: up.mcast_inherit_ip != '0',
+			mcast_igmp_on_business: up.mcast_igmp_on_business == '1',
 			macaddr: up.macaddr != null ? '' + up.macaddr : '',
 			lan_ports: as_list(up.lan_ports),
 			downstream_vid: up.downstream_vid != null ? '' + up.downstream_vid : '',
@@ -1594,7 +1601,8 @@ export function load_config(u) {
 			l3_username: up.l3_username || '',
 			l3_password: '',
 			l3_password_set: length(up.l3_password || '') > 0,
-			l3_query_interval: up.l3_query_interval != null ? '' + up.l3_query_interval : '30'
+			l3_query_interval: up.l3_query_interval != null ? '' + up.l3_query_interval : '',
+			l3_fast_leave: up.l3_fast_leave == '1'
 		},
 		http_proxy: {
 			enabled: px.enabled == '1',
@@ -2014,6 +2022,8 @@ export function apply_uplink_and_proxy(u, payload) {
 	let mcast_ipaddr = trim('' + (up.mcast_ipaddr ?? ''));
 	if (mode != 'off' && mcast_vid != null && mcast_ipaddr != '' && !valid_ipv4_cidr(mcast_ipaddr))
 		return { ok: false, error: 'Multicast VLAN IPv4 address must use CIDR format (e.g. 10.254.254.2/30) or empty' };
+	let mcast_inherit_ip = up.mcast_inherit_ip != null ? (up.mcast_inherit_ip !== false && up.mcast_inherit_ip !== '0' && up.mcast_inherit_ip !== 0) : true;
+	let mcast_igmp_on_business = (up.mcast_igmp_on_business === true || up.mcast_igmp_on_business === 1 || up.mcast_igmp_on_business === '1' || up.mcast_igmp_on_business === 'true');
 	let clone_mac = trim('' + (up.macaddr ?? ''));
 	if (clone_mac != '') {
 		clone_mac = valid_mac(clone_mac);
@@ -2074,6 +2084,7 @@ export function apply_uplink_and_proxy(u, payload) {
 	let clear_pw = !!up.l3_password_clear;
 	let l3_password = clear_pw ? '' : (submitted_pw != '' ? submitted_pw : existing_pw);
 	let l3_query_interval = valid_query_interval(up.l3_query_interval);
+	let l3_fast_leave = (up.l3_fast_leave === true || up.l3_fast_leave === 1 || up.l3_fast_leave === '1' || up.l3_fast_leave === 'true');
 
 	let opt60_res = { ok: true, hex: '' };
 	if (has_l3 && l3_proto == 'dhcp' && (auth_type == 'hex' || auth_type == 'auth')) {
@@ -2137,7 +2148,7 @@ export function apply_uplink_and_proxy(u, payload) {
 		if (l3_proto == 'pppoe' && l3_username == '')
 			return { ok: false, error: 'PPPoE username is required' };
 		if (l3_query_interval == null)
-			return { ok: false, error: 'Multicast rejoin / query interval must be 11-31744 seconds or empty' };
+			return { ok: false, error: 'LAN IGMP/MLD querier interval must be 11-31744 seconds or empty' };
 	}
 
 	/* Validate optional HTTP proxy block before mutating anything */
@@ -2237,6 +2248,8 @@ export function apply_uplink_and_proxy(u, payload) {
 		u.set('network', 'iptv_mcast_vlan', 'vid', '' + mcast_vid);
 		u.set('network', 'iptv_mcast_vlan', 'name', mcast_dev);
 		u.set('network', 'iptv_mcast_vlan', 'rpfilter', '0');
+		if (!has_l2 && has_l3 && clone_mac != '')
+			u.set('network', 'iptv_mcast_vlan', 'macaddr', clone_mac);
 		if (mcast_pcp != '') {
 			let mq_map = [];
 			for (let qi = 0; qi <= 7; qi++)
@@ -2460,13 +2473,19 @@ export function apply_uplink_and_proxy(u, payload) {
 				u.set('omcproxy', 'iptv_proxy', 'scope', 'organization');
 				if (!has_l2 && mcast_dev != null) {
 					u.set('omcproxy', 'iptv_proxy', 'uplink', 'iptv_mcast');
-					u.set('omcproxy', 'iptv_proxy', 'igmp_uplink', 'iptv');
+					if (mcast_igmp_on_business)
+						u.set('omcproxy', 'iptv_proxy', 'igmp_uplink', 'iptv');
+					else
+						u.delete('omcproxy', 'iptv_proxy', 'igmp_uplink');
 				} else {
 					u.set('omcproxy', 'iptv_proxy', 'uplink', 'iptv');
 					u.delete('omcproxy', 'iptv_proxy', 'igmp_uplink');
 				}
 				u.set('omcproxy', 'iptv_proxy', 'downlink', ['lan']);
-				u.set('omcproxy', 'iptv_proxy', 'fast_leave', '1');
+				if (l3_fast_leave)
+					u.set('omcproxy', 'iptv_proxy', 'fast_leave', '1');
+				else
+					u.delete('omcproxy', 'iptv_proxy', 'fast_leave');
 				if (l3_query_interval != '')
 					u.set('omcproxy', 'iptv_proxy', 'query_interval', l3_query_interval);
 				else
@@ -2580,6 +2599,8 @@ export function apply_uplink_and_proxy(u, payload) {
 	else u.delete('rtl9617c_iptv_v2', 'uplink', 'mcast_pcp');
 	if (mcast_ipaddr != '') u.set('rtl9617c_iptv_v2', 'uplink', 'mcast_ipaddr', mcast_ipaddr);
 	else u.delete('rtl9617c_iptv_v2', 'uplink', 'mcast_ipaddr');
+	u.set('rtl9617c_iptv_v2', 'uplink', 'mcast_inherit_ip', mcast_inherit_ip ? '1' : '0');
+	u.set('rtl9617c_iptv_v2', 'uplink', 'mcast_igmp_on_business', mcast_igmp_on_business ? '1' : '0');
 	if (clone_mac != '') u.set('rtl9617c_iptv_v2', 'uplink', 'macaddr', clone_mac);
 	else u.delete('rtl9617c_iptv_v2', 'uplink', 'macaddr');
 	if (length(lan_ports) > 0) u.set('rtl9617c_iptv_v2', 'uplink', 'lan_ports', lan_ports);
@@ -2625,6 +2646,7 @@ export function apply_uplink_and_proxy(u, payload) {
 	else u.delete('rtl9617c_iptv_v2', 'uplink', 'l3_password');
 	if (l3_query_interval != '') u.set('rtl9617c_iptv_v2', 'uplink', 'l3_query_interval', l3_query_interval);
 	else u.delete('rtl9617c_iptv_v2', 'uplink', 'l3_query_interval');
+	u.set('rtl9617c_iptv_v2', 'uplink', 'l3_fast_leave', l3_fast_leave ? '1' : '0');
 
 	if (px != null) {
 		u.set('rtl9617c_iptv_v2', 'http_proxy', 'http_proxy');

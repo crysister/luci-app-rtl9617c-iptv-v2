@@ -206,7 +206,7 @@ msgstr ""
 msgid "Clone STB MAC Address (Optional)"
 msgstr ""
 
-msgid "Clone operator STB MAC on the IPTV VLAN when ISP binds DHCP/FCC to MAC."
+msgid "Clone operator STB MAC on the IPTV VLAN(s) when ISP binds DHCP/FCC/IGMP to MAC."
 msgstr ""
 
 msgid "Configure in Tab 2"
@@ -458,7 +458,7 @@ msgstr ""
 msgid "IGMP Membership Keeper"
 msgstr ""
 
-msgid "IGMP Query / Rejoin Interval (sec)"
+msgid "LAN IGMP/MLD Querier Interval (sec)"
 msgstr ""
 
 msgid "IGMP Snooping"
@@ -599,7 +599,7 @@ msgstr ""
 msgid "Leave empty for open LAN access"
 msgstr ""
 
-msgid "Leave empty for proto none (or e.g. 10.254.254.6/30)"
+msgid "Leave empty to auto-inherit business VLAN IP (or e.g. 10.254.254.6/30)"
 msgstr ""
 
 msgid "Leave empty for single VLAN (e.g. 51)"
@@ -920,7 +920,7 @@ msgstr ""
 msgid "Recommended"
 msgstr ""
 
-msgid "Recommended 30s to prevent ISP multicast timeout drops."
+msgid "Interval for omcproxy to query LAN clients (RFC default 125s; leave empty for default). Does not control upstream ISP rejoin."
 msgstr ""
 
 msgid "Refresh LAN Devices"
@@ -1130,7 +1130,7 @@ msgstr ""
 msgid "Uptime"
 msgstr ""
 
-msgid "Used when ISP sends IGMP/auth on one VLAN and RTP multicast on another."
+msgid "Used when ISP separates business/auth VLAN from RTP multicast VLAN. In L3 mode IGMP/MLD joins default to this multicast VLAN."
 msgstr ""
 
 msgid "Used when client URL omits ?fcc=; falls back to multicast in 450ms if unreachable."
@@ -1458,5 +1458,20 @@ msgid "You can pre-configure PE M2U rules below; they activate automatically onc
 msgstr ""
 
 msgid "br-iptv bridges the selected STB port(s) directly to PON IPTV VLAN(s) while also serving as the router L3 uplink for br-lan HTTP Unicast Proxy & omcproxy. Tip: if your physical STB authenticates via DHCP/PPPoE, choose Static IPv4 (dummy IP) on the router L3 side to avoid session conflicts, and do not clone the physical STB MAC onto br-iptv."
+msgstr ""
+
+msgid "Auth/Unicast"
+msgstr ""
+
+msgid "IGMP & Multicast"
+msgstr ""
+
+msgid "Auto-Inherit Business VLAN IPv4 on Multicast VLAN (IGMP Source IP)"
+msgstr ""
+
+msgid "Send IGMP/MLD Joins on Business VLAN (Advanced ISP Opt-In)"
+msgstr ""
+
+msgid "omcproxy Fast Leave (fast_leave)"
 msgstr ""
 

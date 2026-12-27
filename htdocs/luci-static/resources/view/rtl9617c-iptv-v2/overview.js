@@ -309,7 +309,9 @@ return view.extend({
 		}
 
 		var upMeta = mcastDev
-			? (_('Auth/IGMP') + ': ' + upDev + ' | ' + _('Multicast') + ': ' + mcastDev)
+			? (form.mcast_igmp_on_business
+				? (_('Auth/IGMP') + ': ' + upDev + ' | ' + _('Multicast') + ': ' + mcastDev)
+				: (_('Auth/Unicast') + ': ' + upDev + ' | ' + _('IGMP & Multicast') + ': ' + mcastDev))
 			: (_('Uplink') + ': ' + upDev + (form.upstream_pcp !== '' ? (' (PCP ' + form.upstream_pcp + ')') : ''));
 		if (hasL2 && hasL3)
 			upMeta += ' ➔ br-iptv (L2+L3)';
@@ -646,11 +648,22 @@ return view.extend({
 							'checked': form.l3_omcproxy ? 'checked' : null,
 							'change': function(ev) {
 								form.l3_omcproxy = ev.target.checked;
+								renderForm();
 								dom.content(topoHost, self.buildTopology(form, state));
 							}
 						}),
 						E('span', {}, _('Enable L3 ASIC Multicast Proxy (omcproxy)'))
 					]));
+					if (form.l3_omcproxy) {
+						checkItems.push(E('label', { 'class': 'ri-check-label' }, [
+							E('input', {
+								'type': 'checkbox',
+								'checked': form.l3_fast_leave ? 'checked' : null,
+								'change': function(ev) { form.l3_fast_leave = ev.target.checked; }
+							}),
+							E('span', {}, _('omcproxy Fast Leave (fast_leave)'))
+						]));
+					}
 				}
 				fields.push(E('div', { 'class': 'ri-check-row' }, checkItems));
 
@@ -684,7 +697,7 @@ return view.extend({
 							dom.content(topoHost, self.buildTopology(form, state));
 						}
 					}),
-					E('span', { 'class': 'ri-help' }, _('Used when ISP sends IGMP/auth on one VLAN and RTP multicast on another.'))
+					E('span', { 'class': 'ri-help' }, _('Used when ISP separates business/auth VLAN from RTP multicast VLAN. In L3 mode IGMP/MLD joins default to this multicast VLAN.'))
 				]));
 				upGrid.push(E('div', { 'class': 'ri-field' }, [
 					E('label', {}, _('Upstream 802.1p Priority (PCP 0-7)')),
@@ -712,13 +725,37 @@ return view.extend({
 							E('input', {
 								'type': 'text',
 								'value': form.mcast_ipaddr || '',
-								'placeholder': _('Leave empty for proto none (or e.g. 10.254.254.6/30)'),
+								'placeholder': _('Leave empty to auto-inherit business VLAN IP (or e.g. 10.254.254.6/30)'),
 								'input': function(ev) { form.mcast_ipaddr = ev.target.value; }
 							})
 						]));
 					}
 				}
 				fields.push(E('div', { 'class': 'ri-form-grid' }, upGrid));
+
+				if (hasL3 && !hasL2 && form.mcast_vid && String(form.mcast_vid).trim() !== '') {
+					fields.push(E('div', { 'class': 'ri-check-row' }, [
+						E('label', { 'class': 'ri-check-label' }, [
+							E('input', {
+								'type': 'checkbox',
+								'checked': form.mcast_inherit_ip !== false ? 'checked' : null,
+								'change': function(ev) { form.mcast_inherit_ip = ev.target.checked; }
+							}),
+							E('span', {}, _('Auto-Inherit Business VLAN IPv4 on Multicast VLAN (IGMP Source IP)'))
+						]),
+						E('label', { 'class': 'ri-check-label' }, [
+							E('input', {
+								'type': 'checkbox',
+								'checked': form.mcast_igmp_on_business ? 'checked' : null,
+								'change': function(ev) {
+									form.mcast_igmp_on_business = ev.target.checked;
+									dom.content(topoHost, self.buildTopology(form, state));
+								}
+							}),
+							E('span', {}, _('Send IGMP/MLD Joins on Business VLAN (Advanced ISP Opt-In)'))
+						])
+					]));
+				}
 
 				if (hasL2) {
 					var portChips = availPorts.map(function(p) {
@@ -790,13 +827,14 @@ return view.extend({
 							])
 						]),
 						E('div', { 'class': 'ri-field' }, [
-							E('label', {}, _('IGMP Query / Rejoin Interval (sec)')),
+							E('label', {}, _('LAN IGMP/MLD Querier Interval (sec)')),
 							E('input', {
 								'type': 'number', 'min': '11', 'max': '31744',
-								'value': form.l3_query_interval || '30',
+								'value': form.l3_query_interval != null ? String(form.l3_query_interval) : '',
+								'placeholder': '125',
 								'input': function(ev) { form.l3_query_interval = ev.target.value; }
 							}),
-							E('span', { 'class': 'ri-help' }, _('Recommended 30s to prevent ISP multicast timeout drops.'))
+							E('span', { 'class': 'ri-help' }, _('Interval for omcproxy to query LAN clients (RFC default 125s; leave empty for default). Does not control upstream ISP rejoin.'))
 						]),
 						E('div', { 'class': 'ri-field' }, [
 							E('label', {}, _('Clone STB MAC Address (Optional)')),
@@ -806,7 +844,7 @@ return view.extend({
 								'placeholder': 'aa:bb:cc:dd:ee:ff',
 								'input': function(ev) { form.macaddr = ev.target.value.trim(); }
 							}),
-							E('span', { 'class': 'ri-help' }, _('Clone operator STB MAC on the IPTV VLAN when ISP binds DHCP/FCC to MAC.'))
+							E('span', { 'class': 'ri-help' }, _('Clone operator STB MAC on the IPTV VLAN(s) when ISP binds DHCP/FCC/IGMP to MAC.'))
 						]),
 						E('div', { 'class': 'ri-field' }, [
 							E('label', {}, _('Isolated Routing Table ID (ip4table)')),

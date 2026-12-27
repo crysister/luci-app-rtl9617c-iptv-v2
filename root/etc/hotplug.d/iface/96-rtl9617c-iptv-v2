@@ -82,6 +82,35 @@ if [ "$MODE" = "l3_fusion" ] || [ "$MODE" = "hybrid" ]; then
 		fi
 	fi
 
+	MCAST_DEV="$(uci -q get network.iptv_mcast.device 2>/dev/null || true)"
+	MCAST_STATIC="$(uci -q get rtl9617c_iptv_v2.uplink.mcast_ipaddr 2>/dev/null || true)"
+	MCAST_INHERIT="$(uci -q get rtl9617c_iptv_v2.uplink.mcast_inherit_ip 2>/dev/null || echo 1)"
+	MCAST_INHERIT_FILE="/var/run/rtl9617c-iptv-v2/mcast_inherited_ip"
+	if [ "$MODE" = "l3_fusion" ] && [ -n "$MCAST_DEV" ] && [ -d "/sys/class/net/$MCAST_DEV" ] && \
+	   [ -z "$MCAST_STATIC" ] && [ "$MCAST_INHERIT" != "0" ]; then
+		SRC_DEV="$(uci -q get network.iptv.device 2>/dev/null || true)"
+		[ "$L3_PROTO" = "pppoe" ] && SRC_DEV="pppoe-iptv"
+		SRC_IP=""
+		if [ -n "$SRC_DEV" ] && [ -d "/sys/class/net/$SRC_DEV" ]; then
+			SRC_IP="$(ip -4 -o addr show dev "$SRC_DEV" scope global 2>/dev/null | awk '{sub(/\/.*/, "", $4); print $4; exit}')"
+		fi
+		if [ -z "$SRC_IP" ] && [ "$L3_PROTO" = "static" ]; then
+			ST_CIDR="$(uci -q get rtl9617c_iptv_v2.uplink.l3_ipaddr 2>/dev/null || true)"
+			SRC_IP="${ST_CIDR%%/*}"
+		fi
+		if [ -n "$SRC_IP" ]; then
+			mkdir -p /var/run/rtl9617c-iptv-v2
+			PREV_INH="$(cat "$MCAST_INHERIT_FILE" 2>/dev/null || true)"
+			WANT_INH="$SRC_IP $MCAST_DEV"
+			if [ -n "$PREV_INH" ] && [ "$PREV_INH" != "$WANT_INH" ]; then
+				set -- $PREV_INH
+				[ -n "${1:-}" ] && [ -n "${2:-}" ] && ip -4 addr del "$1/32" dev "$2" 2>/dev/null || true
+			fi
+			ip -4 addr replace "$SRC_IP/32" dev "$MCAST_DEV" 2>/dev/null || true
+			printf '%s\n' "$WANT_INH" > "$MCAST_INHERIT_FILE"
+		fi
+	fi
+
 	if [ -x /etc/init.d/rtl9617c-iptv-v2 ]; then
 		/etc/init.d/rtl9617c-iptv-v2 reload >/dev/null 2>&1 || true
 	fi
