@@ -2255,6 +2255,12 @@ export function apply_uplink_and_proxy(u, payload) {
 	let l3_if_dev = has_l2 ? 'br-iptv' : up_dev;
 	let l3_mcast_if_dev = has_l2 ? 'br-iptv' : (mcast_dev || up_dev);
 
+	/* Alternate backends bind the runtime L3 interface (pppoe-iptv for PPPoE), not the physical VLAN device. */
+	let rt_px = (px_backend == 'rtl9617c_msd') ? eff_px : {};
+	let rt_devs = resolve_runtime_devs(up, rt_px);
+	let rt_l3_if_dev = rt_devs.l3_dev || l3_if_dev;
+	let rt_mcast_if_dev = rt_devs.l3_mcast_dev || l3_mcast_if_dev;
+
 	if (mode != 'off' && up_tagged && !shared_wan_vlan) {
 		u.set('network', 'iptv_pon_vlan', 'device');
 		u.set('network', 'iptv_pon_vlan', 'type', '8021q');
@@ -2557,10 +2563,10 @@ export function apply_uplink_and_proxy(u, payload) {
 				let listen_addr = eff_px.bind_lan_only ? (lan_ip + ':' + px_port) : ('' + px_port);
 				u.set('rtp2httpd', 'iptv_v2', 'enabled', '1');
 				u.set('rtp2httpd', 'iptv_v2', 'listen', [listen_addr]);
-				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface', l3_if_dev);
-				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_multicast', l3_mcast_if_dev);
-				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_fcc', l3_if_dev);
-				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_rtsp', l3_if_dev);
+				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface', rt_l3_if_dev);
+				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_multicast', rt_mcast_if_dev);
+				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_fcc', rt_l3_if_dev);
+				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_rtsp', rt_l3_if_dev);
 				u.set('rtp2httpd', 'iptv_v2', 'workers', '' + clamp_int(eff_px.workers, 1, 8, 2));
 				u.set('rtp2httpd', 'iptv_v2', 'maxclients', '' + clamp_int(eff_px.maxclients, 1, 500, 32));
 				u.set('rtp2httpd', 'iptv_v2', 'zerocopy_on_send', eff_px.zerocopy_on_send ? '1' : '0');
@@ -2607,7 +2613,7 @@ export function apply_uplink_and_proxy(u, payload) {
 			u.set('udpxy', 'iptv_v2', 'respawn', '1');
 			u.set('udpxy', 'iptv_v2', 'bind', eff_px.bind_lan_only ? 'br-lan' : '0.0.0.0');
 			u.set('udpxy', 'iptv_v2', 'port', '' + px_port);
-			u.set('udpxy', 'iptv_v2', 'source', l3_mcast_if_dev);
+			u.set('udpxy', 'iptv_v2', 'source', rt_mcast_if_dev);
 			u.set('udpxy', 'iptv_v2', 'max_clients', '' + clamp_int(eff_px.maxclients, 1, 500, 32));
 		} else {
 			u.set('udpxy', 'iptv_v2', 'disabled', '1');
@@ -2615,6 +2621,29 @@ export function apply_uplink_and_proxy(u, payload) {
 		udpxy_cfg_changed = true;
 	} else if (px_enabled && px_backend == 'udpxy' && !access('/usr/bin/udpxy', 'x')) {
 		push(warnings, 'udpxy is not installed; install udpxy or switch HTTP proxy backend to rtp2httpd.');
+	}
+
+	let msd_lite_cfg_changed = false;
+	let msd_lite_cfg_exists = !!access('/etc/config/msd_lite', 'r');
+	if (msd_lite_cfg_exists && (u.get('msd_lite', 'iptv_v2') ||
+	    (px_enabled && px_backend == 'msd_lite' && access('/usr/bin/msd_lite', 'x')))) {
+		if (px_enabled && px_backend == 'msd_lite') {
+			u.foreach('msd_lite', 'instance', function(s) {
+				if (s['.name'] != 'iptv_v2' && s.enabled == '1') {
+					u.set('msd_lite', s['.name'], 'enabled', '0');
+					msd_lite_cfg_changed = true;
+				}
+			});
+			let msd_lite_net = (!has_l2 && mcast_vid != null) ? 'iptv_mcast' : 'iptv';
+			let msd_lite_addr = (eff_px.bind_lan_only ? get_lan_ipv4(u) : '0.0.0.0') + ':' + px_port;
+			u.set('msd_lite', 'iptv_v2', 'instance');
+			u.set('msd_lite', 'iptv_v2', 'enabled', '1');
+			u.set('msd_lite', 'iptv_v2', 'address', [msd_lite_addr]);
+			u.set('msd_lite', 'iptv_v2', 'network', msd_lite_net);
+		} else {
+			u.set('msd_lite', 'iptv_v2', 'enabled', '0');
+		}
+		msd_lite_cfg_changed = true;
 	}
 
 	if (px_enabled && px_backend == 'msd_lite' && !access('/usr/bin/msd_lite', 'x'))
@@ -2778,6 +2807,8 @@ export function apply_uplink_and_proxy(u, payload) {
 		u.commit('rtp2httpd');
 	if (udpxy_cfg_changed)
 		u.commit('udpxy');
+	if (msd_lite_cfg_changed)
+		u.commit('msd_lite');
 	if (qos_v2_changed)
 		u.commit('rtl9617c_qos_v2');
 
