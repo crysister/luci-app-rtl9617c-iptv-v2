@@ -41,6 +41,7 @@ function reload_runtime(res, skip_network) {
 	let cfg = iptv.load_config(u);
 	let has_l3 = !!cfg.uplink.l3_enabled;
 	let udpxy_active = has_l3 && cfg.http_proxy.enabled && cfg.http_proxy.backend == 'udpxy';
+	let msd_lite_active = has_l3 && cfg.http_proxy.enabled && cfg.http_proxy.backend == 'msd_lite';
 	let cmds = [];
 
 	if (!skip_network && access('/etc/init.d/network', 'x'))
@@ -57,6 +58,9 @@ function reload_runtime(res, skip_network) {
 
 	if (access('/etc/init.d/udpxy', 'x'))
 		push(cmds, '/etc/init.d/udpxy ' + (udpxy_active ? 'restart' : 'stop'));
+
+	if (access('/etc/init.d/msd_lite', 'x'))
+		push(cmds, '/etc/init.d/msd_lite ' + (msd_lite_active ? 'restart' : 'stop'));
 
 	if (access('/etc/init.d/omcproxy', 'x')) {
 		if (res.omc_active) {

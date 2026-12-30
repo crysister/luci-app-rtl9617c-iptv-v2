@@ -75,7 +75,7 @@ function apply_kernel_sysctls(cfg) {
 	if (up.mcast_hw && access(iptv.MCAST_HW_PARAM, 'w'))
 		writefile(iptv.MCAST_HW_PARAM, '1\n');
 
-	let devs = iptv.resolve_runtime_devs(up);
+	let devs = iptv.resolve_runtime_devs(up, px);
 	let up_dev = devs.up_dev;
 	let mcast_dev = devs.mcast_dev || '';
 
@@ -88,7 +88,7 @@ function apply_kernel_sysctls(cfg) {
 			if (cur < rcv_need)
 				writefile('/proc/sys/net/core/rmem_max', sprintf('%d\n', rcv_need));
 		}
-		for (let dev in [up_dev, mcast_dev, devs.l3_dev]) {
+		for (let dev in [up_dev, mcast_dev, devs.l3_dev, devs.l3_mcast_dev, devs.l3_igmp_dev]) {
 			if (dev != '') {
 				let p = '/proc/sys/net/ipv4/conf/' + dev + '/rp_filter';
 				if (access(p, 'w'))
@@ -96,7 +96,7 @@ function apply_kernel_sysctls(cfg) {
 			}
 		}
 		let igmp_seen = {};
-		for (let dev in [devs.l3_join_dev, devs.l3_dev]) {
+		for (let dev in [devs.l3_join_dev, devs.l3_dev, devs.l3_mcast_dev, devs.l3_igmp_dev]) {
 			if (dev != '' && !(dev in igmp_seen) && (px.igmp_version == 2 || px.igmp_version == 3)) {
 				igmp_seen[dev] = true;
 				let p = '/proc/sys/net/ipv4/conf/' + dev + '/force_igmp_version';
@@ -176,7 +176,7 @@ if (cmd == 'msd_args') {
 	let caps = iptv.resolve_uplink_capabilities(up);
 	if (!caps.has_l3 || !px.enabled || px.backend != 'rtl9617c_msd')
 		exit(0);
-	let devs = iptv.resolve_runtime_devs(up);
+	let devs = iptv.resolve_runtime_devs(up, px);
 	let mcast_dev = devs.l3_mcast_dev;
 	let igmp_dev = devs.l3_igmp_dev;
 	let ucast_dev = devs.l3_dev;
@@ -257,7 +257,7 @@ if (cmd == 'joiner_args') {
 	let pe = iptv.detect_pe_status();
 	if (!pe.driver_loaded || pe.wfo_managed)
 		exit(0);
-	let devs = iptv.resolve_runtime_devs(up);
+	let devs = iptv.resolve_runtime_devs(up, px);
 	let join_dev = devs.l3_join_dev;
 	if (join_dev == '')
 		exit(0);

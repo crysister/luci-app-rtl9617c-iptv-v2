@@ -195,6 +195,15 @@ export function valid_token(val) {
 	return s;
 }
 
+export function valid_ifname(val) {
+	let s = trim('' + (val ?? ''));
+	if (s == '' || s == 'auto')
+		return '';
+	if (length(s) > 15 || !match(s, /^[A-Za-z0-9_.-]+$/))
+		return null;
+	return s;
+}
+
 export function valid_m3u_url(val) {
 	let s = trim('' + (val ?? ''));
 	if (s == '')
@@ -1460,7 +1469,7 @@ export function resolve_uplink_capabilities(up) {
 	};
 }
 
-export function resolve_runtime_devs(up) {
+export function resolve_runtime_devs(up, px) {
 	let o = (type(up) == 'object') ? up : {};
 	let caps = resolve_uplink_capabilities(o);
 	let up_tagged = o.upstream_tagged != null ? (o.upstream_tagged !== false && o.upstream_tagged !== '0' && o.upstream_tagged !== 0) : true;
@@ -1472,6 +1481,7 @@ export function resolve_runtime_devs(up) {
 	let mcast_dev = mcast_vid ? ('pon0.' + mcast_vid) : null;
 	let igmp_on_biz = (o.mcast_igmp_on_business === true || o.mcast_igmp_on_business === 1 ||
 			   o.mcast_igmp_on_business === '1' || o.mcast_igmp_on_business === 'true');
+	let l3_proto = '' + (o.l3_proto ?? 'static');
 
 	let l3_dev = '';
 	let l3_mcast_dev = '';
@@ -1482,10 +1492,25 @@ export function resolve_runtime_devs(up) {
 			l3_mcast_dev = 'br-iptv';
 			l3_igmp_dev = '';
 		} else {
-			l3_dev = up_dev;
-			l3_mcast_dev = mcast_dev || up_dev;
-			l3_igmp_dev = (mcast_dev && up_dev && mcast_dev != up_dev && igmp_on_biz) ? up_dev : '';
+			let l3_if_dev = (l3_proto == 'pppoe') ? 'pppoe-iptv' : up_dev;
+			l3_dev = l3_if_dev;
+			l3_mcast_dev = mcast_dev || l3_if_dev;
+			l3_igmp_dev = (mcast_dev && up_dev && mcast_dev != up_dev && igmp_on_biz) ? l3_if_dev : '';
 		}
+
+		let p = (type(px) == 'object') ? px : {};
+		let ov_mcast = valid_ifname(p.msd_mcast_iface);
+		let ov_igmp = valid_ifname(p.msd_igmp_iface);
+		let ov_ucast = valid_ifname(p.msd_ucast_iface);
+		if (ov_mcast != null && ov_mcast != '') {
+			l3_mcast_dev = ov_mcast;
+			if (ov_igmp == null || ov_igmp == '')
+				l3_igmp_dev = '';
+		}
+		if (ov_igmp != null && ov_igmp != '')
+			l3_igmp_dev = ov_igmp;
+		if (ov_ucast != null && ov_ucast != '')
+			l3_dev = ov_ucast;
 	} else if (caps.ok && caps.has_l2) {
 		l3_dev = 'br-iptv';
 	}
@@ -1631,7 +1656,14 @@ export function load_config(u) {
 			status_page_path: px.status_page_path || '/status',
 			external_m3u: px.external_m3u || '',
 			external_m3u_update_interval: int(px.external_m3u_update_interval || 7200),
-			use_relative_path_in_m3u: px.use_relative_path_in_m3u == '1'
+			use_relative_path_in_m3u: px.use_relative_path_in_m3u == '1',
+			msd_mcast_iface: px.msd_mcast_iface || '',
+			msd_igmp_iface: px.msd_igmp_iface || '',
+			msd_ucast_iface: px.msd_ucast_iface || '',
+			r2h_mcast_iface: px.r2h_mcast_iface || '',
+			r2h_ucast_iface: px.r2h_ucast_iface || '',
+			udpxy_mcast_iface: px.udpxy_mcast_iface || '',
+			msd_lite_network: px.msd_lite_network || ''
 		},
 		hw_m2u: {
 			enabled: m2.enabled == '1',
@@ -1700,7 +1732,7 @@ export function get_status(u) {
 	let pe = detect_pe_status();
 	let backends = detect_backends();
 
-	let devs = resolve_runtime_devs(cfg.uplink);
+	let devs = resolve_runtime_devs(cfg.uplink, cfg.http_proxy);
 	let up_dev = devs.up_dev || 'pon0';
 	let mcast_dev = devs.mcast_dev;
 
@@ -2185,6 +2217,27 @@ export function apply_uplink_and_proxy(u, payload) {
 	let ext_m3u = valid_m3u_url(eff_px.external_m3u ?? '');
 	if (ext_m3u == null)
 		return { ok: false, error: 'External M3U URL must start with http://, https://, or file://' };
+	let msd_mcast_iface = valid_ifname(eff_px.msd_mcast_iface ?? '');
+	if (msd_mcast_iface == null)
+		return { ok: false, error: 'Invalid MSD multicast interface name' };
+	let msd_igmp_iface = valid_ifname(eff_px.msd_igmp_iface ?? '');
+	if (msd_igmp_iface == null)
+		return { ok: false, error: 'Invalid MSD IGMP interface name' };
+	let msd_ucast_iface = valid_ifname(eff_px.msd_ucast_iface ?? '');
+	if (msd_ucast_iface == null)
+		return { ok: false, error: 'Invalid MSD FCC/unicast interface name' };
+	let r2h_mcast_iface = valid_ifname(eff_px.r2h_mcast_iface ?? '');
+	if (r2h_mcast_iface == null)
+		return { ok: false, error: 'Invalid rtp2httpd multicast interface name' };
+	let r2h_ucast_iface = valid_ifname(eff_px.r2h_ucast_iface ?? '');
+	if (r2h_ucast_iface == null)
+		return { ok: false, error: 'Invalid rtp2httpd unicast interface name' };
+	let udpxy_mcast_iface = valid_ifname(eff_px.udpxy_mcast_iface ?? '');
+	if (udpxy_mcast_iface == null)
+		return { ok: false, error: 'Invalid udpxy multicast interface name' };
+	let msd_lite_network = valid_ifname(eff_px.msd_lite_network ?? '');
+	if (msd_lite_network == null)
+		return { ok: false, error: 'Invalid msd_lite receive network name' };
 
 	let warnings = [];
 	let br_lan_changed = false;
@@ -2217,6 +2270,18 @@ export function apply_uplink_and_proxy(u, payload) {
 	let mcast_dev = mcast_vid != null ? ('pon0.' + mcast_vid) : null;
 	let l3_if_dev = has_l2 ? 'br-iptv' : up_dev;
 	let l3_mcast_if_dev = has_l2 ? 'br-iptv' : (mcast_dev || up_dev);
+
+	/* Alternate backends bind the runtime L3 interface (pppoe-iptv for PPPoE), not the physical VLAN device. */
+	let rt_px = {};
+	if (px_backend == 'rtl9617c_msd')
+		rt_px = eff_px;
+	else if (px_backend == 'rtp2httpd')
+		rt_px = { msd_mcast_iface: r2h_mcast_iface, msd_ucast_iface: r2h_ucast_iface };
+	else if (px_backend == 'udpxy')
+		rt_px = { msd_mcast_iface: udpxy_mcast_iface };
+	let rt_devs = resolve_runtime_devs(up, rt_px);
+	let rt_l3_if_dev = rt_devs.l3_dev || l3_if_dev;
+	let rt_mcast_if_dev = rt_devs.l3_mcast_dev || l3_mcast_if_dev;
 
 	if (mode != 'off' && up_tagged && !shared_wan_vlan) {
 		u.set('network', 'iptv_pon_vlan', 'device');
@@ -2520,10 +2585,10 @@ export function apply_uplink_and_proxy(u, payload) {
 				let listen_addr = eff_px.bind_lan_only ? (lan_ip + ':' + px_port) : ('' + px_port);
 				u.set('rtp2httpd', 'iptv_v2', 'enabled', '1');
 				u.set('rtp2httpd', 'iptv_v2', 'listen', [listen_addr]);
-				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface', l3_if_dev);
-				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_multicast', l3_mcast_if_dev);
-				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_fcc', l3_if_dev);
-				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_rtsp', l3_if_dev);
+				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface', rt_l3_if_dev);
+				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_multicast', rt_mcast_if_dev);
+				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_fcc', rt_l3_if_dev);
+				u.set('rtp2httpd', 'iptv_v2', 'upstream_interface_rtsp', rt_l3_if_dev);
 				u.set('rtp2httpd', 'iptv_v2', 'workers', '' + clamp_int(eff_px.workers, 1, 8, 2));
 				u.set('rtp2httpd', 'iptv_v2', 'maxclients', '' + clamp_int(eff_px.maxclients, 1, 500, 32));
 				u.set('rtp2httpd', 'iptv_v2', 'zerocopy_on_send', eff_px.zerocopy_on_send ? '1' : '0');
@@ -2570,7 +2635,7 @@ export function apply_uplink_and_proxy(u, payload) {
 			u.set('udpxy', 'iptv_v2', 'respawn', '1');
 			u.set('udpxy', 'iptv_v2', 'bind', eff_px.bind_lan_only ? 'br-lan' : '0.0.0.0');
 			u.set('udpxy', 'iptv_v2', 'port', '' + px_port);
-			u.set('udpxy', 'iptv_v2', 'source', l3_mcast_if_dev);
+			u.set('udpxy', 'iptv_v2', 'source', rt_mcast_if_dev);
 			u.set('udpxy', 'iptv_v2', 'max_clients', '' + clamp_int(eff_px.maxclients, 1, 500, 32));
 		} else {
 			u.set('udpxy', 'iptv_v2', 'disabled', '1');
@@ -2578,6 +2643,29 @@ export function apply_uplink_and_proxy(u, payload) {
 		udpxy_cfg_changed = true;
 	} else if (px_enabled && px_backend == 'udpxy' && !access('/usr/bin/udpxy', 'x')) {
 		push(warnings, 'udpxy is not installed; install udpxy or switch HTTP proxy backend to rtp2httpd.');
+	}
+
+	let msd_lite_cfg_changed = false;
+	let msd_lite_cfg_exists = !!access('/etc/config/msd_lite', 'r');
+	if (msd_lite_cfg_exists && (u.get('msd_lite', 'iptv_v2') ||
+	    (px_enabled && px_backend == 'msd_lite' && access('/usr/bin/msd_lite', 'x')))) {
+		if (px_enabled && px_backend == 'msd_lite') {
+			u.foreach('msd_lite', 'instance', function(s) {
+				if (s['.name'] != 'iptv_v2' && s.enabled == '1') {
+					u.set('msd_lite', s['.name'], 'enabled', '0');
+					msd_lite_cfg_changed = true;
+				}
+			});
+			let msd_lite_net = msd_lite_network != '' ? msd_lite_network : ((!has_l2 && mcast_vid != null) ? 'iptv_mcast' : 'iptv');
+			let msd_lite_addr = (eff_px.bind_lan_only ? get_lan_ipv4(u) : '0.0.0.0') + ':' + px_port;
+			u.set('msd_lite', 'iptv_v2', 'instance');
+			u.set('msd_lite', 'iptv_v2', 'enabled', '1');
+			u.set('msd_lite', 'iptv_v2', 'address', [msd_lite_addr]);
+			u.set('msd_lite', 'iptv_v2', 'network', msd_lite_net);
+		} else {
+			u.set('msd_lite', 'iptv_v2', 'enabled', '0');
+		}
+		msd_lite_cfg_changed = true;
 	}
 
 	if (px_enabled && px_backend == 'msd_lite' && !access('/usr/bin/msd_lite', 'x'))
@@ -2677,6 +2765,34 @@ export function apply_uplink_and_proxy(u, payload) {
 		u.set('rtl9617c_iptv_v2', 'http_proxy', 'external_m3u', ext_m3u);
 		u.set('rtl9617c_iptv_v2', 'http_proxy', 'external_m3u_update_interval', '' + clamp_int(eff_px.external_m3u_update_interval, 0, 86400, 7200));
 		u.set('rtl9617c_iptv_v2', 'http_proxy', 'use_relative_path_in_m3u', eff_px.use_relative_path_in_m3u ? '1' : '0');
+		if (msd_mcast_iface != '')
+			u.set('rtl9617c_iptv_v2', 'http_proxy', 'msd_mcast_iface', msd_mcast_iface);
+		else
+			u.delete('rtl9617c_iptv_v2', 'http_proxy', 'msd_mcast_iface');
+		if (msd_igmp_iface != '')
+			u.set('rtl9617c_iptv_v2', 'http_proxy', 'msd_igmp_iface', msd_igmp_iface);
+		else
+			u.delete('rtl9617c_iptv_v2', 'http_proxy', 'msd_igmp_iface');
+		if (msd_ucast_iface != '')
+			u.set('rtl9617c_iptv_v2', 'http_proxy', 'msd_ucast_iface', msd_ucast_iface);
+		else
+			u.delete('rtl9617c_iptv_v2', 'http_proxy', 'msd_ucast_iface');
+		if (r2h_mcast_iface != '')
+			u.set('rtl9617c_iptv_v2', 'http_proxy', 'r2h_mcast_iface', r2h_mcast_iface);
+		else
+			u.delete('rtl9617c_iptv_v2', 'http_proxy', 'r2h_mcast_iface');
+		if (r2h_ucast_iface != '')
+			u.set('rtl9617c_iptv_v2', 'http_proxy', 'r2h_ucast_iface', r2h_ucast_iface);
+		else
+			u.delete('rtl9617c_iptv_v2', 'http_proxy', 'r2h_ucast_iface');
+		if (udpxy_mcast_iface != '')
+			u.set('rtl9617c_iptv_v2', 'http_proxy', 'udpxy_mcast_iface', udpxy_mcast_iface);
+		else
+			u.delete('rtl9617c_iptv_v2', 'http_proxy', 'udpxy_mcast_iface');
+		if (msd_lite_network != '')
+			u.set('rtl9617c_iptv_v2', 'http_proxy', 'msd_lite_network', msd_lite_network);
+		else
+			u.delete('rtl9617c_iptv_v2', 'http_proxy', 'msd_lite_network');
 	}
 
 	if (m2 != null) {
@@ -2729,6 +2845,8 @@ export function apply_uplink_and_proxy(u, payload) {
 		u.commit('rtp2httpd');
 	if (udpxy_cfg_changed)
 		u.commit('udpxy');
+	if (msd_lite_cfg_changed)
+		u.commit('msd_lite');
 	if (qos_v2_changed)
 		u.commit('rtl9617c_qos_v2');
 

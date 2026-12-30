@@ -62,6 +62,12 @@ assert_eq('mac_short_bad', iptv.valid_mac('aa:bb:cc'), null);
 
 assert_eq('token_ok', iptv.valid_token('my_Token-1.2'), 'my_Token-1.2');
 assert_eq('token_bad_shell', iptv.valid_token('abc;rm -rf /'), null);
+assert_eq('ifname_empty', iptv.valid_ifname(''), '');
+assert_eq('ifname_auto', iptv.valid_ifname('auto'), '');
+assert_eq('ifname_ok', iptv.valid_ifname('pppoe-iptv'), 'pppoe-iptv');
+assert_eq('ifname_vlan', iptv.valid_ifname('pon0.45'), 'pon0.45');
+assert_eq('ifname_bad', iptv.valid_ifname('bad name'), null);
+assert_eq('ifname_too_long', iptv.valid_ifname('abcdefghijklmnop'), null);
 assert_eq('path_ok', iptv.valid_http_path('/player', '/player'), '/player');
 assert_eq('path_bad', iptv.valid_http_path('player', '/player'), null);
 assert_eq('m3u_http_ok', iptv.valid_m3u_url('https://example.com/iptv.m3u'), 'https://example.com/iptv.m3u');
@@ -552,6 +558,29 @@ assert_eq('dev_hyb_l3_if', d_hyb.l3_dev, 'br-iptv');
 assert_eq('dev_hyb_l3_mcast_if', d_hyb.l3_mcast_dev, 'br-iptv');
 assert_eq('dev_hyb_l3_igmp_if', d_hyb.l3_igmp_dev, '');
 assert_eq('dev_hyb_l3_join_if', d_hyb.l3_join_dev, 'br-iptv');
+
+let d_pppoe = iptv.resolve_runtime_devs({ mode: 'l3_fusion', l3_proto: 'pppoe', upstream_tagged: true, upstream_vid: '45' });
+assert_eq('dev_pppoe_l3_if', d_pppoe.l3_dev, 'pppoe-iptv');
+assert_eq('dev_pppoe_l3_mcast_if', d_pppoe.l3_mcast_dev, 'pppoe-iptv');
+assert_eq('dev_pppoe_l3_igmp_if', d_pppoe.l3_igmp_dev, '');
+assert_eq('dev_pppoe_l3_join_if', d_pppoe.l3_join_dev, 'pppoe-iptv');
+
+let d_pppoe_dual = iptv.resolve_runtime_devs({ mode: 'l3_fusion', l3_proto: 'pppoe', upstream_tagged: true, upstream_vid: '45', mcast_vid: '51', mcast_igmp_on_business: true });
+assert_eq('dev_pppoe_dual_mcast_if', d_pppoe_dual.l3_mcast_dev, 'pon0.51');
+assert_eq('dev_pppoe_dual_igmp_if', d_pppoe_dual.l3_igmp_dev, 'pppoe-iptv');
+assert_eq('dev_pppoe_dual_join_if', d_pppoe_dual.l3_join_dev, 'pppoe-iptv');
+
+let d_override = iptv.resolve_runtime_devs({ mode: 'l3_fusion', l3_proto: 'pppoe', upstream_tagged: true, upstream_vid: '45' },
+	{ msd_mcast_iface: 'pppoe-iptv', msd_igmp_iface: 'pon0.45', msd_ucast_iface: 'pppoe-iptv' });
+assert_eq('dev_override_mcast_if', d_override.l3_mcast_dev, 'pppoe-iptv');
+assert_eq('dev_override_igmp_if', d_override.l3_igmp_dev, 'pon0.45');
+assert_eq('dev_override_ucast_if', d_override.l3_dev, 'pppoe-iptv');
+
+let d_override_mcast = iptv.resolve_runtime_devs({ mode: 'l3_fusion', upstream_tagged: true, upstream_vid: '45' },
+	{ msd_mcast_iface: 'pppoe-iptv' });
+assert_eq('dev_override_mcast_only_if', d_override_mcast.l3_mcast_dev, 'pppoe-iptv');
+assert_eq('dev_override_mcast_only_igmp_if', d_override_mcast.l3_igmp_dev, '');
+assert_eq('dev_override_mcast_only_join_if', d_override_mcast.l3_join_dev, 'pppoe-iptv');
 
 /* Multi-package mock UCI for end-to-end apply_uplink_and_proxy hybrid verification */
 function make_multi_uci(init) {

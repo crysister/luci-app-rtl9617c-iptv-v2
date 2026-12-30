@@ -3,6 +3,7 @@
 'require dom';
 'require poll';
 'require ui';
+'require network';
 'require rtl9617c-iptv-v2.common as iptv';
 
 var BACKENDS = [
@@ -47,15 +48,43 @@ return view.extend({
 
 	load: function() {
 		iptv.ensureCss();
-		return iptv.callStatus();
+		return Promise.all([
+			iptv.callStatus(),
+			L.resolveDefault(Promise.resolve().then(function() { return network.getDevices(); }), []),
+			L.resolveDefault(Promise.resolve().then(function() { return network.getNetworks(); }), [])
+		]);
 	},
 
-	render: function(initialStatus) {
-		var state = initialStatus || {};
+	render: function(initialResult) {
+		var loaded = Array.isArray(initialResult) ? initialResult : [ initialResult, [], [] ];
+		var state = loaded[0] || {};
+		var netDevices = Array.isArray(loaded[1]) ? loaded[1] : [];
+		var netNetworks = Array.isArray(loaded[2]) ? loaded[2] : [];
 		var cfg = state.config || {};
 		var form = Object.assign({}, cfg.http_proxy || {});
 		if (['rtl9617c_msd', 'rtp2httpd', 'msd_lite', 'udpxy'].indexOf(form.backend) < 0)
 			form.backend = 'rtl9617c_msd';
+		var ifaceNames = [];
+		for (var di = 0; di < netDevices.length; di++) {
+			var ndeV = netDevices[di];
+			var ndName = ndeV && typeof ndeV.getName === 'function' ? ndeV.getName() : (ndeV && ndeV.name);
+			if (ndName && ndName !== 'lo' && ifaceNames.indexOf(ndName) < 0)
+				ifaceNames.push(ndName);
+		}
+		['msd_mcast_iface', 'msd_igmp_iface', 'msd_ucast_iface', 'r2h_mcast_iface', 'r2h_ucast_iface', 'udpxy_mcast_iface'].forEach(function(k) {
+			var v = form[k] && form[k] !== 'auto' ? form[k] : '';
+			if (v && ifaceNames.indexOf(v) < 0)
+				ifaceNames.push(v);
+		});
+		ifaceNames.sort();
+		var netNames = [];
+		for (var ni = 0; ni < netNetworks.length; ni++) {
+			var nn = netNetworks[ni];
+			var netName = nn && typeof nn.getName === 'function' ? nn.getName() : (nn && nn.name);
+			if (netName && netNames.indexOf(netName) < 0)
+				netNames.push(netName);
+		}
+		netNames.sort();
 		var busy = false;
 
 		var genState = {
@@ -91,6 +120,42 @@ return view.extend({
 
 		function lanIp() {
 			return (state.config && state.config.env && state.config.env.lan_ip) || window.location.hostname || '192.168.1.1';
+		}
+
+		function ifaceOptions(current, autoLabel) {
+			var cur = current && current !== 'auto' ? current : '';
+			var opts = [E('option', { 'value': '', 'selected': cur === '' ? 'selected' : null }, autoLabel)];
+			ifaceNames.forEach(function(name) {
+				opts.push(E('option', { 'value': name, 'selected': cur === name ? 'selected' : null }, name));
+			});
+			return opts;
+		}
+
+		function ifaceField(label, help, field, autoLabel) {
+			return E('div', { 'class': 'ri-field' }, [
+				E('label', {}, label),
+				E('select', {
+					'change': function(ev) { form[field] = ev.target.value; }
+				}, ifaceOptions(form[field], autoLabel)),
+				E('span', { 'class': 'ri-help' }, help)
+			]);
+		}
+
+		function networkField(label, help, field, autoLabel) {
+			var cur = form[field] && form[field] !== 'auto' ? String(form[field]) : '';
+			var opts = [E('option', { 'value': '', 'selected': cur === '' ? 'selected' : null }, autoLabel)];
+			netNames.forEach(function(name) {
+				opts.push(E('option', { 'value': name, 'selected': cur === name ? 'selected' : null }, name));
+			});
+			if (cur && netNames.indexOf(cur) < 0)
+				opts.push(E('option', { 'value': cur, 'selected': 'selected' }, cur));
+			return E('div', { 'class': 'ri-field' }, [
+				E('label', {}, label),
+				E('select', {
+					'change': function(ev) { form[field] = ev.target.value; }
+				}, opts),
+				E('span', { 'class': 'ri-help' }, help)
+			]);
 		}
 
 		function renderTop() {
@@ -378,6 +443,17 @@ return view.extend({
 			var extraFields = [];
 			if (form.backend === 'rtl9617c_msd') {
 				extraFields = [
+					E('div', { 'class': 'ri-form-grid' }, [
+						ifaceField(_('MSD Multicast Interface'),
+							_('Multicast receive interface override. Leave Auto to follow the Overview IPTV uplink interface (pppoe-iptv for PPPoE); set this only to override it.'),
+							'msd_mcast_iface', _('Auto (Overview IPTV uplink)')),
+						ifaceField(_('MSD IGMP Interface'),
+							_('IGMP join interface override. Leave Auto to use the same interface as multicast; set separately only when multicast and IGMP need different interfaces.'),
+							'msd_igmp_iface', _('Auto (follow Multicast interface)')),
+						ifaceField(_('MSD FCC/Unicast Interface'),
+							_('FCC/unicast handshake interface override. Leave Auto to follow the Overview IPTV uplink interface (pppoe-iptv for PPPoE); set this only to override it.'),
+							'msd_ucast_iface', _('Auto (Overview IPTV uplink)'))
+					]),
 					E('div', { 'class': 'ri-check-row' }, [
 						E('label', { 'class': 'ri-check-label' }, [
 							E('input', {
@@ -525,6 +601,14 @@ return view.extend({
 				];
 			} else if (form.backend === 'rtp2httpd') {
 				extraFields = [
+					E('div', { 'class': 'ri-form-grid' }, [
+						ifaceField(_('Multicast Interface'),
+							_('Multicast receive interface override. Leave Auto to follow the IPTV L3 interface (pppoe-iptv for PPPoE).'),
+							'r2h_mcast_iface', _('Auto (follow IPTV uplink)')),
+						ifaceField(_('Unicast / FCC / RTSP Interface'),
+							_('Unicast, FCC, and RTSP interface override. Leave Auto to follow the IPTV L3 interface.'),
+							'r2h_ucast_iface', _('Auto (follow IPTV uplink)'))
+					]),
 					E('div', { 'class': 'ri-check-row' }, [
 						E('label', { 'class': 'ri-check-label' }, [
 							E('input', {
@@ -631,6 +715,22 @@ return view.extend({
 						])
 					])
 				];
+			} else if (form.backend === 'udpxy') {
+				extraFields = [
+					E('div', { 'class': 'ri-form-grid' }, [
+						ifaceField(_('Multicast Interface'),
+							_('udpxy multicast source interface override. Leave Auto to follow the IPTV L3 interface (pppoe-iptv for PPPoE).'),
+							'udpxy_mcast_iface', _('Auto (follow IPTV uplink)'))
+					])
+				];
+			} else if (form.backend === 'msd_lite') {
+				extraFields = [
+					E('div', { 'class': 'ri-form-grid' }, [
+						networkField(_('msd_lite Receive Network'),
+							_('Logical network used by msd_lite for multicast receive. Leave Auto to follow the IPTV uplink network (iptv / iptv_mcast).'),
+							'msd_lite_network', _('Auto (follow IPTV uplink network)'))
+					])
+				];
 			}
 
 			var saveBtn = E('button', {
@@ -716,7 +816,7 @@ return view.extend({
 					])
 				].concat(extraFields).concat([
 					E('div', { 'class': 'ri-footer' }, [
-						E('span', { 'class': 'ri-help' }, _('Upstream multicast and FCC interfaces are automatically bound from your Overview uplink VLANs.')),
+						E('span', { 'class': 'ri-help' }, _('By default, upstream multicast/IGMP/FCC interfaces follow the Overview IPTV uplink interface (pppoe-iptv for PPPoE); the explicit overrides above take precedence.')),
 						E('div', { 'class': 'ri-actions' }, [ saveBtn ])
 					])
 				]))
