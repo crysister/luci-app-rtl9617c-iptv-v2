@@ -1499,3 +1499,42 @@ msgstr ""
 msgid "omcproxy Fast Leave (fast_leave)"
 msgstr ""
 
+
+msgid "Multicast receive interface override. Leave Auto to follow the Overview IPTV uplink interface (pppoe-iptv for PPPoE); set this only to override it."
+msgstr ""
+
+msgid "FCC/unicast handshake interface override. Leave Auto to follow the Overview IPTV uplink interface (pppoe-iptv for PPPoE); set this only to override it."
+msgstr ""
+
+msgid "Auto (Overview IPTV uplink)"
+msgstr ""
+
+msgid "By default, upstream multicast/IGMP/FCC interfaces follow the Overview IPTV uplink interface (pppoe-iptv for PPPoE); the explicit overrides above take precedence."
+msgstr ""
+
+msgid "Multicast Interface"
+msgstr ""
+
+msgid "Unicast / FCC / RTSP Interface"
+msgstr ""
+
+msgid "Multicast receive interface override. Leave Auto to follow the IPTV L3 interface (pppoe-iptv for PPPoE)."
+msgstr ""
+
+msgid "Unicast, FCC, and RTSP interface override. Leave Auto to follow the IPTV L3 interface."
+msgstr ""
+
+msgid "udpxy multicast source interface override. Leave Auto to follow the IPTV L3 interface (pppoe-iptv for PPPoE)."
+msgstr ""
+
+msgid "msd_lite Receive Network"
+msgstr ""
+
+msgid "Logical network used by msd_lite for multicast receive. Leave Auto to follow the IPTV uplink network (iptv / iptv_mcast)."
+msgstr ""
+
+msgid "Auto (follow IPTV uplink)"
+msgstr ""
+
+msgid "Auto (follow IPTV uplink network)"
+msgstr ""

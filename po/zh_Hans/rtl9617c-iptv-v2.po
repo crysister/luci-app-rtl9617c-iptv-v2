@@ -1504,3 +1504,42 @@ msgstr "IGMP/MLD 加组走业务 VLAN（仅特殊运营商按需勾选）"
 msgid "omcproxy Fast Leave (fast_leave)"
 msgstr "omcproxy 快速离组（fast_leave）"
 
+
+msgid "Multicast receive interface override. Leave Auto to follow the Overview IPTV uplink interface (pppoe-iptv for PPPoE); set this only to override it."
+msgstr "组播接收接口覆盖。留空自动跟随总览页的 IPTV 上行接口（PPPoE 时为 pppoe-iptv）；仅在需要覆盖时设置。"
+
+msgid "FCC/unicast handshake interface override. Leave Auto to follow the Overview IPTV uplink interface (pppoe-iptv for PPPoE); set this only to override it."
+msgstr "FCC/单播握手接口覆盖。留空自动跟随总览页的 IPTV 上行接口（PPPoE 时为 pppoe-iptv）；仅在需要覆盖时设置。"
+
+msgid "Auto (Overview IPTV uplink)"
+msgstr "自动（总览页 IPTV 上行接口）"
+
+msgid "By default, upstream multicast/IGMP/FCC interfaces follow the Overview IPTV uplink interface (pppoe-iptv for PPPoE); the explicit overrides above take precedence."
+msgstr "默认情况下，上游组播/IGMP/FCC 接口跟随总览页的 IPTV 上行接口（PPPoE 时为 pppoe-iptv）；上方显式覆盖优先。"
+
+msgid "Multicast Interface"
+msgstr "组播接口"
+
+msgid "Unicast / FCC / RTSP Interface"
+msgstr "单播 / FCC / RTSP 接口"
+
+msgid "Multicast receive interface override. Leave Auto to follow the IPTV L3 interface (pppoe-iptv for PPPoE)."
+msgstr "组播接收接口覆盖。留空自动跟随 IPTV L3 接口（PPPoE 时为 pppoe-iptv）。"
+
+msgid "Unicast, FCC, and RTSP interface override. Leave Auto to follow the IPTV L3 interface."
+msgstr "单播、FCC 和 RTSP 接口覆盖。留空自动跟随 IPTV L3 接口。"
+
+msgid "udpxy multicast source interface override. Leave Auto to follow the IPTV L3 interface (pppoe-iptv for PPPoE)."
+msgstr "udpxy 组播源接口覆盖。留空自动跟随 IPTV L3 接口（PPPoE 时为 pppoe-iptv）。"
+
+msgid "msd_lite Receive Network"
+msgstr "msd_lite 接收网络"
+
+msgid "Logical network used by msd_lite for multicast receive. Leave Auto to follow the IPTV uplink network (iptv / iptv_mcast)."
+msgstr "msd_lite 用于组播接收的逻辑网络。留空自动跟随 IPTV 上行网络（iptv / iptv_mcast）。"
+
+msgid "Auto (follow IPTV uplink)"
+msgstr "自动（跟随 IPTV 上行接口）"
+
+msgid "Auto (follow IPTV uplink network)"
+msgstr "自动（跟随 IPTV 上行网络）"
