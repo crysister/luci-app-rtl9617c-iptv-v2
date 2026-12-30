@@ -1124,7 +1124,31 @@ msgstr ""
 msgid "Upstream PON 802.1Q VLAN Tagged"
 msgstr ""
 
-msgid "Upstream multicast and FCC interfaces are automatically bound from your Overview uplink VLANs."
+msgid "Auto (Overview IPTV VLAN)"
+msgstr ""
+
+msgid "Auto (follow Multicast interface)"
+msgstr ""
+
+msgid "By default, upstream multicast/IGMP/FCC interfaces follow the Overview IPTV VLAN; the explicit overrides above take precedence. For PPPoE IPTV, bind to the actual IPTV L3 interface (e.g. pppoe-iptv)."
+msgstr ""
+
+msgid "FCC/unicast handshake interface override. Leave Auto to follow the Overview IPTV VLAN; for PPPoE IPTV choose the actual IPTV L3 interface (for example pppoe-iptv)."
+msgstr ""
+
+msgid "IGMP join interface override. Leave Auto to use the same interface as multicast; set separately only when multicast and IGMP need different interfaces."
+msgstr ""
+
+msgid "MSD FCC/Unicast Interface"
+msgstr ""
+
+msgid "MSD IGMP Interface"
+msgstr ""
+
+msgid "MSD Multicast Interface"
+msgstr ""
+
+msgid "Multicast receive interface override. Leave Auto to follow the Overview IPTV VLAN; for PPPoE IPTV choose the actual IPTV L3 interface (for example pppoe-iptv)."
 msgstr ""
 
 msgid "Uptime"

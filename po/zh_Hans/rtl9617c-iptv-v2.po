@@ -1129,8 +1129,32 @@ msgstr "上行 IPTV VLAN ID（1-4094）"
 msgid "Upstream PON 802.1Q VLAN Tagged"
 msgstr "PON 上行启用 802.1Q VLAN 标签"
 
-msgid "Upstream multicast and FCC interfaces are automatically bound from your Overview uplink VLANs."
-msgstr "上行组播接口与 FCC 接口将自动跟随“总览与拓扑”页配置的 IPTV VLAN。"
+msgid "Auto (Overview IPTV VLAN)"
+msgstr "自动（跟随总览页 IPTV VLAN）"
+
+msgid "Auto (follow Multicast interface)"
+msgstr "自动（跟随组播接口）"
+
+msgid "By default, upstream multicast/IGMP/FCC interfaces follow the Overview IPTV VLAN; the explicit overrides above take precedence. For PPPoE IPTV, bind to the actual IPTV L3 interface (e.g. pppoe-iptv)."
+msgstr "默认情况下，上游组播/IGMP/FCC 接口跟随总览页 IPTV VLAN；上方显式覆盖优先。对于 PPPoE IPTV，请绑定实际的 IPTV L3 接口（例如 pppoe-iptv）。"
+
+msgid "FCC/unicast handshake interface override. Leave Auto to follow the Overview IPTV VLAN; for PPPoE IPTV choose the actual IPTV L3 interface (for example pppoe-iptv)."
+msgstr "FCC/单播握手接口覆盖。留空自动跟随总览页中的 IPTV VLAN；对于 PPPoE IPTV，请选择实际的 IPTV L3 接口（例如 pppoe-iptv）。"
+
+msgid "IGMP join interface override. Leave Auto to use the same interface as multicast; set separately only when multicast and IGMP need different interfaces."
+msgstr "IGMP 加入接口覆盖。留空自动使用与组播相同的接口；只有组播和 IGMP 需要不同接口时才单独设置。"
+
+msgid "MSD FCC/Unicast Interface"
+msgstr "MSD FCC/单播接口"
+
+msgid "MSD IGMP Interface"
+msgstr "MSD IGMP 接口"
+
+msgid "MSD Multicast Interface"
+msgstr "MSD 组播接口"
+
+msgid "Multicast receive interface override. Leave Auto to follow the Overview IPTV VLAN; for PPPoE IPTV choose the actual IPTV L3 interface (for example pppoe-iptv)."
+msgstr "组播接收接口覆盖。留空自动跟随总览页中的 IPTV VLAN；对于 PPPoE IPTV，请选择实际的 IPTV L3 接口（例如 pppoe-iptv）。"
 
 msgid "Uptime"
 msgstr "在线时长"

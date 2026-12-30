@@ -89,6 +89,7 @@ flowchart TD
 
 #### 情况 C：独立 IPTV PPPoE 账号
 - **L3 协议** 选 **`PPPoE`**，填入运营商提供的 IPTV 账号和密码（默认关闭 IPv6，自动配置 `iptv` 防火墙 NAT 与 `table 108` 路由隔离）。
+- PPPoE IPTV 的 L3 接口为 `pppoe-iptv`。HTTP 单播代理中的 MSD 组播 / IGMP / FCC 单播接口默认会自动使用该接口，无需再手工绑定 `pon0.<VLAN>`；只有组播、IGMP、FCC 需要分别走不同接口时，才在 **HTTP 单播代理 → MSD 接口覆盖** 中单独选择。留空表示跟随总览页的 IPTV VLAN。
 
 ---
 
