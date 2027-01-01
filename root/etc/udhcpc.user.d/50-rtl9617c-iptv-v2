@@ -190,6 +190,20 @@ case "${1:-}" in
 			fi
 		fi
 
+		PREV_IP=""
+		PREV_ROUTER=""
+		PREV_DEV=""
+		if [ -f "$LEASE_FILE" ]; then
+			PREV_IP="$(sed -n 's/^ip=//p' "$LEASE_FILE" 2>/dev/null | head -n 1)"
+			PREV_ROUTER="$(sed -n 's/^router=//p' "$LEASE_FILE" 2>/dev/null | head -n 1)"
+			PREV_DEV="$(sed -n 's/^l3_device=//p' "$LEASE_FILE" 2>/dev/null | head -n 1)"
+		fi
+		NEW_ROUTER="${router:-$FIRST_GW}"
+		NEED_RELOAD=1
+		if [ "${1:-bound}" = "renew" ] && [ -n "$PREV_IP" ] && [ "$PREV_IP" = "${ip:-}" ] && [ "$PREV_ROUTER" = "$NEW_ROUTER" ] && [ "$PREV_DEV" = "${interface:-}" ]; then
+			NEED_RELOAD=0
+		fi
+
 		NOW_TS="$(date +%s 2>/dev/null || echo 0)"
 		NOW_HUMAN="$(date '+%Y-%m-%d %H:%M:%S' 2>/dev/null || echo '')"
 		{
@@ -198,7 +212,7 @@ case "${1:-}" in
 			printf 'ip=%s\n' "${ip:-}"
 			printf 'subnet=%s\n' "${subnet:-255.255.255.0}"
 			printf 'mask=%s\n' "${mask:-24}"
-			printf 'router=%s\n' "${router:-$FIRST_GW}"
+			printf 'router=%s\n' "$NEW_ROUTER"
 			printf 'dns=%s\n' "${dns:-}"
 			printf 'serverid=%s\n' "${serverid:-}"
 			printf 'lease=%s\n' "${lease:-0}"
@@ -210,11 +224,15 @@ case "${1:-}" in
 		} > "$LEASE_FILE.tmp"
 		mv -f "$LEASE_FILE.tmp" "$LEASE_FILE"
 
-		if [ -x /etc/init.d/rtl9617c-iptv-v2 ]; then
-			/etc/init.d/rtl9617c-iptv-v2 reload >/dev/null 2>&1 || true
+		if [ "$NEED_RELOAD" = "1" ]; then
+			if [ -x /etc/init.d/rtl9617c-iptv-v2 ]; then
+				/etc/init.d/rtl9617c-iptv-v2 reload >/dev/null 2>&1 || true
+			fi
 		fi
 		if [ "$(uci -q get rtp2httpd.iptv_v2.enabled 2>/dev/null || echo 0)" = "1" ] && [ -x /etc/init.d/rtp2httpd ]; then
-			/etc/init.d/rtp2httpd restart >/dev/null 2>&1 || true
+			if [ "$NEED_RELOAD" = "1" ] || ! pidof rtp2httpd >/dev/null 2>&1; then
+				/etc/init.d/rtp2httpd restart >/dev/null 2>&1 || true
+			fi
 		fi
 		;;
 esac
